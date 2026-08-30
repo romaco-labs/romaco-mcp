@@ -14,10 +14,10 @@ describe('offline eval harness foundation', () => {
     await expect(new OfflineEvalRunner().run()).rejects.toMatchObject({
       report: {
         manifestValid: true,
-        selectedTasks: 28,
+        selectedTasks: 30,
         executed: 0,
         failed: 0,
-        harnessErrors: 24,
+        harnessErrors: 26,
         planned: 4,
         taskSuccessRate: null,
       },
@@ -41,7 +41,7 @@ describe('offline eval harness foundation', () => {
       graders,
     }).run()).rejects.toMatchObject({
       report: {
-        executed: 24, passed: 0, failed: 24, harnessErrors: 0, planned: 4, taskSuccessRate: 0,
+        executed: 26, passed: 0, failed: 26, harnessErrors: 0, planned: 4, taskSuccessRate: 0,
       },
     });
   });
@@ -52,14 +52,14 @@ describe('offline eval harness foundation', () => {
       graders: DETERMINISTIC_GRADERS,
     }).run();
     expect(report).toMatchObject({
-      selectedTasks: 28,
-      executed: 24,
-      passed: 24,
+      selectedTasks: 30,
+      executed: 26,
+      passed: 26,
       failed: 0,
       planned: 4,
       taskSuccessRate: 1,
     });
-    expect(report.results.filter((result) => result.status === 'passed')).toHaveLength(24);
+    expect(report.results.filter((result) => result.status === 'passed')).toHaveLength(26);
     expect(report.results.filter((result) => result.status === 'planned')).toHaveLength(4);
     expect(report.plannedBlockers).toHaveLength(4);
     expect(report.plannedBlockers.every((blocker) => blocker.reason.length >= 30)).toBe(true);

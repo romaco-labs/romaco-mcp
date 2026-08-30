@@ -10,6 +10,8 @@
   { "id": "chart-tsla-mismatch", "file": "evals/fixtures/scenarios/chart-tsla-mismatch.json" },
   { "id": "chart-user-drawings", "file": "evals/fixtures/scenarios/chart-user-drawings.json" },
   { "id": "reconnect-state", "file": "evals/fixtures/scenarios/reconnect-state.json" },
+  { "id": "reconnect-dataset-mismatch", "file": "evals/fixtures/scenarios/reconnect-dataset-mismatch.json" },
+  { "id": "reconnect-legacy-capability", "file": "evals/fixtures/scenarios/reconnect-legacy-capability.json" },
   { "id": "approval-state", "file": "evals/fixtures/scenarios/approval-state.json" },
   { "id": "gateway-timeout", "file": "evals/fixtures/scenarios/gateway-timeout.json" },
   { "id": "bridge-disconnect", "file": "evals/fixtures/scenarios/bridge-disconnect.json" }

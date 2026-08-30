@@ -31,6 +31,7 @@ class EvalActiveProjection {
     // tools finish their port migration. Mirror that public runtime boundary so
     // offline trials exercise the same MCP-visible state, not a private shortcut.
     session.setLastLoad({
+      datasetId: dataset.datasetId,
       source: dataset.source,
       symbol: dataset.symbol,
       timeframe: dataset.timeframe,

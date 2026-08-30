@@ -1,6 +1,18 @@
 {
   "kind": "reconnect-sequence",
-  "initialChart": { "chartId": "chart_a", "symbol": "AAPL", "timeframe": "1d" },
-  "replacementChart": { "chartId": "chart_b", "symbol": "TSLA", "timeframe": "1d" },
+  "initialChart": {
+    "chartId": "chart_a",
+    "symbol": "AAPL",
+    "timeframe": "1d",
+    "datasetId": "fixture:real-aapl",
+    "chartStateVersion": 2
+  },
+  "replacementChart": {
+    "chartId": "chart_b",
+    "symbol": "TSLA",
+    "timeframe": "1d",
+    "datasetId": "fixture:real-tsla",
+    "chartStateVersion": 2
+  },
   "disconnectAfterActions": null
 }

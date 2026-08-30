@@ -74,6 +74,7 @@ export class FakeChartPort {
     snapshotDataUrl = null,
     fault = null,
     rawContext = {},
+    capabilities = { chartStateVersion: 2 },
   }) {
     this.identity = copy(identity);
     this.connected = connected;
@@ -85,6 +86,7 @@ export class FakeChartPort {
     this.snapshotDataUrl = snapshotDataUrl;
     this.fault = fault;
     this.rawContext = copy(rawContext);
+    this.capabilities = copy(capabilities);
     this.calls = [];
     this.counter = 0;
     this.idempotency = new Map();
@@ -107,6 +109,7 @@ export class FakeChartPort {
     this.calls.push({ operation: 'getContext', includeCandles });
     return {
       identity: copy(this.identity),
+      ...(this.capabilities ? { capabilities: copy(this.capabilities) } : {}),
       totalCandles: this.visibleCandles.length,
       indicators: this.indicators.map((indicator) => ({
         id: indicator.id,
@@ -261,6 +264,7 @@ export class FakeChartPort {
   state() {
     return copy({
       identity: this.identity,
+      capabilities: this.capabilities,
       drawings: this.drawings,
       indicators: this.indicators,
       alerts: this.alerts,
