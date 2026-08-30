@@ -28,11 +28,14 @@ window) so the finished scan is **revealed, not popped**.
 ```bash
 # Install + run the scanner (pulls romaco-charts + @romaco/mcp from npm)
 npm install
+VITE_ROMACO_DATASET_ID=<datasetId-from-MCP> \
+VITE_ROMACO_MCP_BRIDGE_TOKEN=<32-byte-base64url-token> \
 npm run dev          # http://localhost:5174
 ```
 
-The MCP server (`.mcp.json`) auto-opens the app at `:5174` and connects the
-bridge on port **7399**. Then drive it from your MCP client:
+Use the exact datasetId returned by the MCP load/setup workflow; symbol and
+timeframe alone do not authorize writes. Bridge stays disconnected when either
+identity or pairing token is missing. Then drive it from your MCP client:
 
 ```
 romaco_thesis_batch  symbols=["MSTR","TSLA"]  timeframe=1d

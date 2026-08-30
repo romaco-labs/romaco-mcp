@@ -69,16 +69,21 @@ import { useRef } from 'react';
 function App() {
   const ref = useRef<TradingTerminalRef | null>(null);
   const bridgeToken = getBridgeTokenFromRuntime();
+  const identity = {
+    chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: sharedDatasetId,
+  };
   return (
     <>
-      <TradingTerminal ref={ref} data={candles} symbol="AAPL" />
-      <McpBridge chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
+      <TradingTerminal ref={ref} data={candles} symbol="AAPL" identity={identity} />
+      <McpBridge chartId={identity.chartId} chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
     </>
   );
 }
 ```
 
-See [examples/pro-volatility-scanner](./examples/pro-volatility-scanner) for a complete setup. With `<McpBridge />` mounted, the chart-bridge tools (`add_indicator`, `add_drawing`, `add_alert`, `capture_snapshot`, …) become available. Atomic thesis/pattern annotation additionally requires the host action documented in [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md); older hosts fail closed instead of falling back to sequential drawing writes. `romaco_annotate` also uses a two-step, one-time confirmation challenge: its first call performs zero writes and returns `APPROVAL_REQUIRED`; retry only after the user approves the exact `analysisId`.
+`sharedDatasetId` must identify the same candle dataset on both sides. A matching
+symbol/timeframe is insufficient. Paired V2 writes fail closed when any identity
+field or `chartStateVersion:2` is missing. See [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md).
 
 ### Data cache
 
@@ -184,10 +189,13 @@ import { TradingTerminal, McpBridge } from 'romaco-charts/react';
 function App() {
   const ref = useRef(null);
   const bridgeToken = getBridgeTokenFromRuntime();
+  const identity = {
+    chartId: 'primary', symbol: 'AAPL', resolution: '1h', datasetId: sharedDatasetId,
+  };
   return (
     <>
-      <TradingTerminal ref={ref} symbol="AAPL" timeframe="1h" datafeed={myDatafeed} />
-      <McpBridge chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
+      <TradingTerminal ref={ref} symbol="AAPL" datafeed={myDatafeed} identity={identity} />
+      <McpBridge chartId={identity.chartId} chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
     </>
   );
 }
