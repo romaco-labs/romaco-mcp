@@ -2,7 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { ApplicationError } from '../../../../application/errors.js';
 import type { LoadDatasetUseCase } from '../../../../application/use-cases/loadDataset.js';
-import type { MarketDataSource, Timeframe } from '../../../../domain/dataset/model.js';
+import {
+  createDatasetId,
+  type MarketDataSource,
+  type Timeframe,
+} from '../../../../domain/dataset/model.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
 import { describeDataset, loadDatasetDataSchema, TIMEFRAMES } from '../outputSchemas.js';
@@ -20,8 +24,12 @@ export function registerLoadDataset(
     {
       description:
         'Load and activate an identified OHLCV dataset. Subsequent analysis tools use this dataset. ' +
+        'Pass datasetId to coordinate exact identity with a chart host before live writes. ' +
         'Returns datasetId for explicit workflow correlation. Failed loads preserve previous active state.',
       inputSchema: z.object({
+        datasetId: z.string().trim().min(1).max(256).optional().describe(
+          'Externally coordinated chart dataset identity. Reuse is rejected if OHLCV content differs.',
+        ),
         source: z.enum(SOURCES).describe(
           '"yfinance" = Yahoo Finance. "raw" = pass rawCandles.',
         ),
@@ -39,9 +47,10 @@ export function registerLoadDataset(
       }),
       dataSchema: loadDatasetDataSchema,
     },
-    async ({ source, symbol, timeframe, lookback, rawCandles }) => {
+    async ({ datasetId, source, symbol, timeframe, lookback, rawCandles }) => {
       try {
         const dataset = await useCase.execute({
+          ...(datasetId ? { datasetId: createDatasetId(datasetId) } : {}),
           source: source as MarketDataSource,
           symbol,
           timeframe: timeframe as Timeframe,

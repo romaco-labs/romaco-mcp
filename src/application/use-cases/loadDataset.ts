@@ -16,6 +16,7 @@ export class LoadDatasetUseCase {
     const loaded = await this.marketData.load({ ...request, symbol });
     return this.datasets.save({
       ...loaded,
+      ...(request.datasetId ? { datasetId: request.datasetId } : {}),
       symbol,
       timeframe: request.timeframe,
     });

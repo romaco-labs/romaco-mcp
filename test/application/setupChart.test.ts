@@ -93,14 +93,15 @@ describe('SetupChartUseCase', () => {
       .mockResolvedValueOnce({ success: false, error: 'host denied RSI' });
     const live = chart({ execute });
     const recordIndicator = vi.fn();
+    const load = vi.fn(async () => dataset);
     const useCase = new SetupChartUseCase(
-      { execute: vi.fn(async () => dataset) },
+      { execute: load },
       live,
       presets,
       { recordIndicator },
     );
 
-    const result = await useCase.execute({ symbol: 'AAPL' });
+    const result = await useCase.execute({ symbol: 'AAPL', datasetId: dataset.datasetId });
 
     expect(result.liveStatus).toBe('matched');
     expect(result.indicators).toEqual([
@@ -113,6 +114,7 @@ describe('SetupChartUseCase', () => {
       { chartId: 'primary', symbol: 'AAPL', timeframe: '1h', datasetId: 'dataset_1' },
       'ema-20',
     );
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ datasetId: dataset.datasetId }));
   });
 
   it('returns headless analysis without touching chart when disconnected', async () => {

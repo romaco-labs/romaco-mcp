@@ -70,18 +70,19 @@ describe('hex-migrated MCP output contracts', () => {
 
   it('returns datasetId and compact dataset metadata without raw candles', async () => {
     const response = await harness.callTool('romaco_load_candles', {
+      datasetId: 'shared-aapl-1h',
       source: 'raw',
       symbol: ' aapl ',
       timeframe: '1h',
       rawCandles: rawCandles(),
     });
     const structured = response.raw.structuredContent as Record<string, any>;
-    expect(response.text).toMatch(/datasetId=dataset_/);
+    expect(response.text).toMatch(/datasetId=shared-aapl-1h/);
     expect(structured).toMatchObject({
       status: 'ok',
       data: {
         dataset: {
-          datasetId: expect.stringMatching(/^dataset_/),
+          datasetId: 'shared-aapl-1h',
           symbol: 'AAPL',
           timeframe: '1h',
           source: 'raw',
@@ -89,7 +90,7 @@ describe('hex-migrated MCP output contracts', () => {
         },
       },
       context: {
-        datasetId: expect.stringMatching(/^dataset_/),
+        datasetId: 'shared-aapl-1h',
         symbol: 'AAPL',
         timeframe: '1h',
       },
@@ -177,18 +178,19 @@ describe('hex-migrated MCP output contracts', () => {
 
   it('returns setup identity, provider, live status, and resource ids', async () => {
     const response = await harness.callTool('romaco_setup_chart', {
+      datasetId: 'shared-test-1h',
       symbol: 'TEST',
       preset: 'clean',
       timeframe: '1h',
       source: 'raw',
       rawCandles: rawCandles(100),
     });
-    expect(response.text).toMatch(/datasetId=dataset_/);
+    expect(response.text).toMatch(/datasetId=shared-test-1h/);
     expect(response.text).toMatch(/analysisId=analysis_/);
     expect(response.raw.structuredContent).toMatchObject({
       status: 'ok',
       data: {
-        dataset: { datasetId: expect.stringMatching(/^dataset_/) },
+        dataset: { datasetId: 'shared-test-1h' },
         analysisId: expect.stringMatching(/^analysis_/),
         provider: 'local',
         preset: { name: 'clean', liveStatus: 'clean', chartId: null, indicators: [] },
