@@ -337,7 +337,11 @@ before it can become callable. No automatic network fallback exists today.
 ## Requirements
 
 - Node.js >= 20
-- For chart-bridge tools: romaco-charts >= 1.0.0-beta.6 with `<McpBridge />` in your app
+- For chart reads: a `romaco-charts` host exposing `<McpBridge />`
+- For chart writes: authenticated protocol V2, full four-field identity, and
+  `chartStateVersion:2`. No published minimum version is claimed yet; MCP 0.0.5
+  remains release-blocked until the compatible Charts tarball is published and
+  cross-repo consumer-tested.
 
 ---
 

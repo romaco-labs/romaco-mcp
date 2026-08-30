@@ -105,7 +105,8 @@ requires fresh preview/approval for remaining alerts.
 No package version is claimed here until the chart release containing the full
 atomic contract is published and consumer-tested.
 
-Successful legacy indicator hosts that omit `indicatorId` remain compatible:
-MCP journals the applied desired state and returns `status: partial` with
-`RESOURCE_ID_UNAVAILABLE`. It never reports a failed write or invites blind
-retry after the host already mutated.
+Current optional peer range supports headless workflows and legacy reads; it is
+not a write-compatibility claim. Legacy hosts, including hosts that omit stable
+resource IDs, fail closed before every live write. MCP 0.0.5 must not release
+until a compatible Charts version is published, this peer floor is updated, and
+the exact `.tgz` passes the cross-repo consumer gate.
