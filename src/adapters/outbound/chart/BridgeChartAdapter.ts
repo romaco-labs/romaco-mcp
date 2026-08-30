@@ -1,4 +1,9 @@
-import type { ChartPort, ChartCommandOptions, ChartContextOptions } from '../../../application/ports/chart.js';
+import {
+  ChartMutationPreflightError,
+  type ChartPort,
+  type ChartCommandOptions,
+  type ChartContextOptions,
+} from '../../../application/ports/chart.js';
 import type {
   ChartCapabilities,
   ChartCommand,
@@ -171,12 +176,7 @@ export class BridgeChartAdapter implements ChartPort {
     const expectedIdentity = options.expectedIdentity;
     let exactExpected: ChartIdentityV2 | null = null;
     if (isChartMutation(command)) {
-      const host = await this.readHostBinding();
-      this.requireStateV2Capability(host.capabilities);
-      if (!expectedIdentity) {
-        throw new Error('Chart mutation requires expected chart identity.');
-      }
-      exactExpected = assertIdentity(expectedIdentity, host.identity);
+      exactExpected = await this.prepareMutation(expectedIdentity);
     } else if (expectedIdentity) {
       exactExpected = assertIdentity(expectedIdentity, (await this.readHostBinding()).identity);
     }
@@ -189,9 +189,7 @@ export class BridgeChartAdapter implements ChartPort {
   }
 
   async replaceDrawingGroup(command: ReplaceDrawingGroupCommand): Promise<ChartCommandResult> {
-    const host = await this.readHostBinding();
-    this.requireStateV2Capability(host.capabilities);
-    const exactExpected = assertIdentity(command.expectedIdentity, host.identity);
+    const exactExpected = await this.prepareMutation(command.expectedIdentity);
     return requireSuccess(await this.transport.executeAction({
       action: 'replaceAgentDrawingGroup',
       groupId: command.groupId,
@@ -209,6 +207,22 @@ export class BridgeChartAdapter implements ChartPort {
     const chartId = this.transport.chartId;
     if (!chartId) throw new Error('No chart identity announced. Wait for McpBridge ready.');
     return chartId;
+  }
+
+  private async prepareMutation(expectedIdentity: ChartIdentity | undefined): Promise<ChartIdentityV2> {
+    try {
+      const host = await this.readHostBinding();
+      this.requireStateV2Capability(host.capabilities);
+      if (!expectedIdentity) {
+        throw new Error('Chart mutation requires expected chart identity.');
+      }
+      return assertIdentity(expectedIdentity, host.identity);
+    } catch (cause) {
+      throw new ChartMutationPreflightError(
+        cause instanceof Error ? cause.message : 'Chart mutation preflight failed.',
+        cause,
+      );
+    }
   }
 
   private async readHostBinding(): Promise<{

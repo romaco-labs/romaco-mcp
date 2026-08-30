@@ -360,6 +360,7 @@ export const clearDrawingsDataSchema = z.object({
   chartId: z.string().min(1),
   symbol: z.string().min(1),
   timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
   groupIds: z.array(z.string().refine((value) => value.startsWith('romaco-mcp/'), {
     message: 'groupId must use reserved romaco-mcp/ namespace',
   })),
@@ -372,6 +373,7 @@ export const clearAlertsDataSchema = z.object({
   chartId: z.string().min(1),
   symbol: z.string().min(1),
   timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
   alertIds: z.array(z.string().min(1)),
   removedCount: z.number().int().nonnegative(),
   scope: z.literal('current-chart-alerts'),
@@ -381,6 +383,7 @@ export const openPaperPositionDataSchema = z.object({
   chartId: z.string().min(1),
   symbol: z.string().min(1),
   timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
   position: z.object({
     mode: z.literal('paper'),
     side: z.enum(['long', 'short']),

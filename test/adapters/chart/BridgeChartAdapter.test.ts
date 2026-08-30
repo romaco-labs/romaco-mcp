@@ -4,6 +4,7 @@ import {
   ChartActionRejectedError,
 } from '../../../src/adapters/outbound/chart/BridgeChartAdapter.js';
 import type { BridgeTransport } from '../../../src/adapters/outbound/chart/BridgeChartAdapter.js';
+import { ChartMutationPreflightError } from '../../../src/application/ports/chart.js';
 import { createChartId } from '../../../src/domain/chart/model.js';
 import { createDatasetId } from '../../../src/domain/dataset/model.js';
 
@@ -123,10 +124,12 @@ describe('BridgeChartAdapter', () => {
     const fake = transport();
     const adapter = new BridgeChartAdapter(fake);
 
-    await expect(adapter.execute(
+    const error = await adapter.execute(
       { action: 'addIndicator', indicatorType: 'RSI' },
       { expectedIdentity: { ...EXPECTED_IDENTITY, symbol: 'MSFT' } },
-    )).rejects.toThrow(/symbol mismatch/i);
+    ).catch((cause) => cause);
+    expect(error).toBeInstanceOf(ChartMutationPreflightError);
+    expect(error).toHaveProperty('message', expect.stringMatching(/symbol mismatch/i));
     expect(fake.executeAction).not.toHaveBeenCalled();
   });
 
@@ -176,10 +179,12 @@ describe('BridgeChartAdapter', () => {
     });
     const adapter = new BridgeChartAdapter(fake);
 
-    await expect(adapter.execute(
+    const error = await adapter.execute(
       { action: 'addIndicator', indicatorType: 'RSI' },
       { expectedIdentity: EXPECTED_IDENTITY },
-    )).rejects.toThrow(/chartStateVersion:2/i);
+    ).catch((cause) => cause);
+    expect(error).toBeInstanceOf(ChartMutationPreflightError);
+    expect(error).toHaveProperty('message', expect.stringMatching(/chartStateVersion:2/i));
     expect(fake.executeAction).not.toHaveBeenCalled();
   });
 

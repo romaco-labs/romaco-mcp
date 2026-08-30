@@ -1,5 +1,5 @@
 import { ApplicationError } from '../errors.js';
-import type { ChartPort } from '../ports/chart.js';
+import { ChartMutationPreflightError, type ChartPort } from '../ports/chart.js';
 import type { PaperPositionIdempotencyPort } from '../ports/paperPositionIdempotency.js';
 import {
   assertPaperPositionIntent,
@@ -7,7 +7,7 @@ import {
   type PaperPositionIntent,
   type PaperPositionReceipt,
 } from '../../domain/paper/model.js';
-import type { ChartIdentity } from '../../domain/chart/model.js';
+import { requireChartIdentityV2, type ChartIdentityV2 } from '../../domain/chart/model.js';
 
 export interface OpenPaperPositionInput extends PaperPositionIntent {
   idempotencyKey: string;
@@ -18,7 +18,7 @@ export type OpenPaperPositionPreparation =
   | {
       kind: 'ready';
       intent: PaperPositionIntent;
-      identity: ChartIdentity;
+      identity: ChartIdentityV2;
       idempotencyKey: string;
       fingerprint: string;
       approvalResourceId: string;
@@ -66,16 +66,21 @@ export class OpenPaperPositionUseCase {
         cause,
       });
     }
-    const identity = await this.chart.getIdentity();
+    let identity: ChartIdentityV2;
     let fingerprint: string;
     try {
+      const capabilities = await this.chart.getCapabilities?.();
+      if (capabilities?.chartStateVersion !== 2) {
+        throw new Error('Chart host lacks required chartStateVersion:2 capability.');
+      }
+      identity = requireChartIdentityV2(await this.chart.getIdentity(), 'Paper position identity');
       fingerprint = paperPositionFingerprint(identity, input);
     } catch (cause) {
       throw new ApplicationError('CHART_NOT_READY', 'Paper position requires exact chart identity.', {
         retryable: true,
         recovery: {
           action: 'connect_chart',
-          instruction: 'Load a symbol and timeframe in the paired chart, then retry.',
+          instruction: 'Bind complete State V2 identity in a paired chart, then retry.',
         },
         cause,
       });
@@ -188,6 +193,18 @@ export class OpenPaperPositionUseCase {
       this.idempotency.complete(preparation.idempotencyKey, preparation.fingerprint, receipt);
       return { receipt, replayed: false };
     } catch (cause) {
+      if (cause instanceof ChartMutationPreflightError) {
+        this.idempotency.release(preparation.idempotencyKey, preparation.fingerprint);
+        throw new ApplicationError('CHART_NOT_READY', cause.message, {
+          retryable: true,
+          recovery: {
+            action: 'connect_chart',
+            instruction: 'Refresh paired chart identity and request fresh approval before retrying.',
+          },
+          details: { idempotencyKey: preparation.idempotencyKey },
+          cause,
+        });
+      }
       this.idempotency.markIndeterminate(preparation.idempotencyKey, preparation.fingerprint);
       throw new ApplicationError('ACTION_DENIED', 'Chart rejected approved paper position.', {
         retryable: false,

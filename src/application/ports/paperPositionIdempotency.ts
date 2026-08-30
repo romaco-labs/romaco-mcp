@@ -11,6 +11,7 @@ export type PaperPositionIdempotencyLookup =
 export interface PaperPositionIdempotencyPort {
   lookup(idempotencyKey: string, fingerprint: string): PaperPositionIdempotencyLookup;
   reserve(idempotencyKey: string, fingerprint: string): boolean;
+  release(idempotencyKey: string, fingerprint: string): void;
   complete(idempotencyKey: string, fingerprint: string, receipt: PaperPositionReceipt): void;
   markIndeterminate(idempotencyKey: string, fingerprint: string): void;
 }

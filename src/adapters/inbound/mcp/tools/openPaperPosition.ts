@@ -66,6 +66,7 @@ export function registerOpenPaperPosition(
               chartId: receipt.chartIdentity.chartId,
               symbol: receipt.chartIdentity.symbol!,
               timeframe: receipt.chartIdentity.timeframe!,
+              datasetId: receipt.chartIdentity.datasetId,
               position: {
                 mode: 'paper' as const,
                 side: receipt.side,
@@ -82,7 +83,7 @@ export function registerOpenPaperPosition(
               chartId: receipt.chartIdentity.chartId,
               symbol: receipt.chartIdentity.symbol,
               timeframe: receipt.chartIdentity.timeframe,
-              ...(receipt.chartIdentity.datasetId ? { datasetId: receipt.chartIdentity.datasetId } : {}),
+              datasetId: receipt.chartIdentity.datasetId,
             },
           };
         }
@@ -104,6 +105,7 @@ export function registerOpenPaperPosition(
                 chartId: prepared.identity.chartId,
                 symbol: prepared.identity.symbol!,
                 timeframe: prepared.identity.timeframe!,
+                datasetId: prepared.identity.datasetId,
                 mode: 'paper',
                 side,
                 quantity,
@@ -131,6 +133,7 @@ export function registerOpenPaperPosition(
             chartId: receipt.chartIdentity.chartId,
             symbol: receipt.chartIdentity.symbol!,
             timeframe: receipt.chartIdentity.timeframe!,
+            datasetId: receipt.chartIdentity.datasetId,
             position: {
               mode: 'paper' as const,
               side: receipt.side,
@@ -149,7 +152,7 @@ export function registerOpenPaperPosition(
             chartId: receipt.chartIdentity.chartId,
             symbol: receipt.chartIdentity.symbol,
             timeframe: receipt.chartIdentity.timeframe,
-            ...(receipt.chartIdentity.datasetId ? { datasetId: receipt.chartIdentity.datasetId } : {}),
+            datasetId: receipt.chartIdentity.datasetId,
           },
         };
       } catch (error) {

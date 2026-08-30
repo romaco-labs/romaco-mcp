@@ -64,7 +64,9 @@ describe('approval-gated chart mutation contracts', () => {
         status: 'error',
         error: {
           code: 'APPROVAL_REQUIRED',
-          recovery: { parameters: { groupIds: ['romaco-mcp/thesis'], drawingCount: 1 } },
+          recovery: {
+            parameters: { datasetId: 'dataset-aapl', groupIds: ['romaco-mcp/thesis'], drawingCount: 1 },
+          },
         },
       });
       expect(bridge.executeAction).not.toHaveBeenCalled();
@@ -80,6 +82,7 @@ describe('approval-gated chart mutation contracts', () => {
           chartId: 'primary',
           symbol: 'AAPL',
           timeframe: '1d',
+          datasetId: 'dataset-aapl',
           groupIds: ['romaco-mcp/thesis'],
           removedCount: 1,
           scope: 'romaco-agent-groups',
@@ -153,7 +156,9 @@ describe('approval-gated chart mutation contracts', () => {
         status: 'error',
         error: {
           code: 'APPROVAL_REQUIRED',
-          recovery: { parameters: { mode: 'paper', chartId: 'primary', ...input } },
+          recovery: {
+            parameters: { mode: 'paper', chartId: 'primary', datasetId: 'dataset-aapl', ...input },
+          },
         },
       });
       expect(bridge.executeAction).not.toHaveBeenCalled();
@@ -166,7 +171,7 @@ describe('approval-gated chart mutation contracts', () => {
       expect(structured(applied)).toMatchObject({
         status: 'ok',
         data: {
-          chartId: 'primary', symbol: 'AAPL', timeframe: '1d',
+          chartId: 'primary', symbol: 'AAPL', timeframe: '1d', datasetId: 'dataset-aapl',
           position: {
             mode: 'paper', side: 'long', quantity: 2, stopLoss: 145, takeProfit: 160,
             hostPositionId: 'host-paper-1',

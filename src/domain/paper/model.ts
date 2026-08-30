@@ -1,6 +1,7 @@
 import {
   requireChartIdentityV2,
   type ChartIdentity,
+  type ChartIdentityV2,
 } from '../chart/model.js';
 
 export type PaperPositionSide = 'long' | 'short';
@@ -14,7 +15,7 @@ export interface PaperPositionIntent {
 
 export interface PaperPositionReceipt extends PaperPositionIntent {
   mode: 'paper';
-  chartIdentity: ChartIdentity;
+  chartIdentity: ChartIdentityV2;
   idempotencyKey: string;
   hostPositionId?: string;
 }

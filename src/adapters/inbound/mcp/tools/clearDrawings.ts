@@ -78,6 +78,7 @@ export function registerClearDrawings(
               chartId: plan.identity.chartId,
               symbol: plan.identity.symbol,
               timeframe: plan.identity.timeframe,
+              datasetId: plan.identity.datasetId,
               groupIds: [],
               removedCount: 0,
               scope: 'romaco-agent-groups' as const,
@@ -87,7 +88,7 @@ export function registerClearDrawings(
               chartId: plan.identity.chartId,
               symbol: plan.identity.symbol,
               timeframe: plan.identity.timeframe,
-              ...(plan.identity.datasetId ? { datasetId: plan.identity.datasetId } : {}),
+              datasetId: plan.identity.datasetId,
             },
           };
         }
@@ -109,6 +110,7 @@ export function registerClearDrawings(
                   chartId: plan.identity.chartId,
                   symbol: plan.identity.symbol,
                   timeframe: plan.identity.timeframe,
+                  datasetId: plan.identity.datasetId,
                   groupIds: plan.groups.map((group) => group.groupId),
                   drawingCount: plan.drawingCount,
                   scope: 'romaco-agent-groups',
@@ -146,6 +148,7 @@ export function registerClearDrawings(
             chartId: result.identity.chartId,
             symbol: result.identity.symbol,
             timeframe: result.identity.timeframe,
+            datasetId: result.identity.datasetId,
             groupIds: [...result.removedGroupIds],
             removedCount: result.removedCount,
             scope: 'romaco-agent-groups' as const,
@@ -157,7 +160,7 @@ export function registerClearDrawings(
             chartId: result.identity.chartId,
             symbol: result.identity.symbol,
             timeframe: result.identity.timeframe,
-            ...(result.identity.datasetId ? { datasetId: result.identity.datasetId } : {}),
+            datasetId: result.identity.datasetId,
           },
         };
       } catch (error) {
