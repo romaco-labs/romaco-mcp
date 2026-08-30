@@ -16,6 +16,21 @@ function symbolFromUrl(): string {
   return s ? s.toUpperCase() : 'MSTR';
 }
 
+function parseDatasetIds(value: string | undefined): Readonly<Record<string, string>> {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).flatMap(
+      ([symbol, datasetId]) => typeof datasetId === 'string' && datasetId.trim()
+        ? [[symbol.trim().toUpperCase(), datasetId.trim()]]
+        : [],
+    ));
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
   const [symbol, setSymbol] = useState(symbolFromUrl);
   const [data, setData] = useState<CandleData[] | null>(null);
@@ -25,7 +40,11 @@ export default function App() {
   // True while the agent is injecting drawings — drives the blur + glow
   // "operating room" treatment (see style.css .chart-stage.processing).
   const [processing, setProcessing] = useState(false);
-  const datasetId = import.meta.env.VITE_ROMACO_DATASET_ID as string | undefined;
+  const datasetIds = useMemo(
+    () => parseDatasetIds(import.meta.env.VITE_ROMACO_DATASET_IDS as string | undefined),
+    [],
+  );
+  const datasetId = datasetIds[symbol];
   const bridgeToken = import.meta.env.VITE_ROMACO_MCP_BRIDGE_TOKEN as string | undefined;
   const chartIdentity = useMemo(() => datasetId ? ({
     chartId: 'primary', symbol, resolution: '1d', datasetId,

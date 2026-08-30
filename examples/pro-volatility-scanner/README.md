@@ -26,20 +26,24 @@ window) so the finished scan is **revealed, not popped**.
 ## Run
 
 ```bash
-# Install + run the scanner (pulls romaco-charts + @romaco/mcp from npm)
+# Install dependencies, then inject a verified State V2 chart tarball.
 npm install
-VITE_ROMACO_DATASET_ID=<datasetId-from-MCP> \
+npm install --no-save /absolute/path/to/romaco-charts-1.0.0.tgz
+VITE_ROMACO_DATASET_IDS='{"MSTR":"mstr-daily-v1","TSLA":"tsla-daily-v1"}' \
 VITE_ROMACO_MCP_BRIDGE_TOKEN=<32-byte-base64url-token> \
 npm run dev          # http://localhost:5174
 ```
 
-Use the exact datasetId returned by the MCP load/setup workflow; symbol and
-timeframe alone do not authorize writes. Bridge stays disconnected when either
-identity or pairing token is missing. Then drive it from your MCP client:
+No published `romaco-charts` version is claimed compatible until State V2 ships
+and its tarball passes the cross-repo consumer gate. Use the exact datasetId map
+passed into each MCP load/setup workflow; one ID must never be reused across
+watchlist symbols. Symbol and timeframe alone do not authorize writes. Bridge
+stays disconnected for symbols missing either identity or pairing token. Then
+drive it from your MCP client:
 
 ```
 romaco_thesis_batch  symbols=["MSTR","TSLA"]  timeframe=1d
-romaco_setup_chart   symbol=MSTR  timeframe=1d
+romaco_setup_chart   symbol=MSTR  timeframe=1d  datasetId=mstr-daily-v1
 romaco_draw_pattern  kind=...     # one per family: harmonic / gap / reversal
 ```
 
