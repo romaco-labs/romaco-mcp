@@ -1,6 +1,7 @@
 import type {
   ChartCommand,
   ChartIdentity,
+  ChartIdentityV2,
   ReplaceDrawingGroupCommand,
 } from '../../domain/chart/model.js';
 import type { ChartDrawingJournalPort } from './chartDrawingJournal.js';
@@ -17,7 +18,7 @@ export interface DesiredChartEntry<Command> {
   /** CAS version for in-place slot updates such as atomic group replacement. */
   entryVersion: number;
   command: Command;
-  identity: ChartIdentity;
+  identity: ChartIdentityV2;
   resourceIds: readonly string[];
 }
 

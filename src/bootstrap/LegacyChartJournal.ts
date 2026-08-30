@@ -6,15 +6,12 @@ import type {
   ReplayableChartCommand,
 } from '../application/ports/chartDesiredState.js';
 import type { ChartPresetIndicator } from '../application/ports/chartPresetCatalog.js';
-import type { ChartIdentity } from '../domain/chart/model.js';
+import type { ChartIdentity, ChartIdentityV2 } from '../domain/chart/model.js';
 import type { ChartCommand } from '../domain/chart/model.js';
 import { ChartStateJournal, chartState } from '../chartState.js';
 
-function hasReplayIdentity(identity: ChartIdentity | undefined): identity is ChartIdentity & {
-  symbol: string;
-  timeframe: NonNullable<ChartIdentity['timeframe']>;
-} {
-  return Boolean(identity?.chartId && identity.symbol && identity.timeframe);
+function hasReplayIdentity(identity: ChartIdentity | undefined): identity is ChartIdentityV2 {
+  return Boolean(identity?.chartId && identity.symbol && identity.timeframe && identity.datasetId);
 }
 
 export class LegacyChartJournal implements ChartJournalPort, ChartDrawingJournalPort, ChartDesiredStatePort {

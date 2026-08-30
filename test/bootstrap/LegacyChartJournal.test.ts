@@ -111,4 +111,15 @@ describe('LegacyChartJournal desired-state adapter', () => {
 
     expect(new LegacyChartJournal(state).snapshot().indicators).toEqual([]);
   });
+
+  it('hides legacy entries missing dataset identity from reconciliation', () => {
+    const state = new ChartStateJournal();
+    state.recordIndicator(
+      { action: 'addIndicator', indicatorType: 'RSI', params: [14] },
+      { chartId: createChartId('chart-a'), symbol: 'AAPL', timeframe: '1d' },
+      'legacy-rsi',
+    );
+
+    expect(new LegacyChartJournal(state).snapshot().indicators).toEqual([]);
+  });
 });
