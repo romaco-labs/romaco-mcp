@@ -3,8 +3,12 @@ import { OpenPaperPositionUseCase } from '../../src/application/use-cases/openPa
 import { InMemoryPaperPositionIdempotencyStore } from '../../src/adapters/outbound/persistence/InMemoryPaperPositionIdempotencyStore.js';
 import type { ChartPort } from '../../src/application/ports/chart.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 
-const identity = { chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const };
+const identity = {
+  chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
+};
 
 function fixture() {
   const chart: ChartPort = {

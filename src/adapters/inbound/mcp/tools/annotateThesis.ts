@@ -11,7 +11,7 @@ import { annotateDataSchema } from '../outputSchemas.js';
 function mapAnnotateError(error: unknown): ApplicationError {
   if (error instanceof ApplicationError) return error;
   const message = error instanceof Error ? error.message : String(error);
-  if (/chart shows/i.test(message)) {
+  if (/chart shows|chart identity does not match/i.test(message)) {
     return new ApplicationError('CHART_CONTEXT_MISMATCH', message, {
       recovery: {
         action: 'match_chart_identity',

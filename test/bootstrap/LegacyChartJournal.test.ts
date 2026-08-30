@@ -2,12 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { LegacyChartJournal } from '../../src/bootstrap/LegacyChartJournal.js';
 import { ChartStateJournal } from '../../src/chartState.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 
 const AAPL = {
   chartId: createChartId('chart-a'), symbol: 'AAPL', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
 };
 const TSLA = {
   chartId: createChartId('chart-b'), symbol: 'TSLA', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-tsla'),
 };
 
 describe('LegacyChartJournal desired-state adapter', () => {

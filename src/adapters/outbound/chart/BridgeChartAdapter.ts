@@ -1,17 +1,32 @@
 import type { ChartPort, ChartCommandOptions, ChartContextOptions } from '../../../application/ports/chart.js';
 import type {
+  ChartCapabilities,
   ChartCommand,
   ChartCommandResult,
   ChartContext,
   ChartIdentity,
+  ChartIdentityV2,
   ChartSnapshot,
   ReplaceDrawingGroupCommand,
 } from '../../../domain/chart/model.js';
-import { mapChartContext, mapChartIdentity } from './mapChartContext.js';
+import {
+  requireChartIdentityV2,
+  sameChartIdentityV2,
+} from '../../../domain/chart/model.js';
+import type {
+  BridgeExpectedIdentity,
+  BridgeReadyBindingV2,
+} from './bridgeProtocol.js';
+import {
+  mapChartCapabilities,
+  mapChartContext,
+  mapChartIdentity,
+} from './mapChartContext.js';
 
 export interface BridgeTransport {
   readonly isConnected: boolean;
   readonly chartId: string | null;
+  readonly binding?: BridgeReadyBindingV2 | null;
   getContext(includeCandles?: boolean): Promise<unknown>;
   executeAction(action: unknown): Promise<unknown>;
   captureSnapshot(format?: 'png' | 'jpeg'): Promise<string>;
@@ -67,30 +82,39 @@ function requireSuccess(value: unknown): ChartCommandResult {
   return { ...result, resourceIds: extractResourceIds(result) };
 }
 
-function assertIdentity(expected: ChartIdentity | undefined, actual: ChartIdentity): void {
-  if (!expected) return;
+function identityMismatch(expected: ChartIdentityV2, actual: ChartIdentityV2): Error {
   if (expected.chartId !== actual.chartId) {
-    throw new Error(`Chart identity mismatch: expected ${expected.chartId}, got ${actual.chartId}.`);
+    return new Error(`Chart identity mismatch: expected ${expected.chartId}, got ${actual.chartId}.`);
   }
-  if (expected.symbol !== undefined && expected.symbol !== actual.symbol) {
-    throw new Error(`Chart symbol mismatch: expected ${expected.symbol}, got ${actual.symbol ?? 'unknown'}.`);
+  if (expected.symbol !== actual.symbol) {
+    return new Error(`Chart symbol mismatch: expected ${expected.symbol}, got ${actual.symbol}.`);
   }
-  if (expected.timeframe !== undefined && expected.timeframe !== actual.timeframe) {
-    throw new Error(
-      `Chart timeframe mismatch: expected ${expected.timeframe}, got ${actual.timeframe ?? 'unknown'}.`,
-    );
+  if (expected.timeframe !== actual.timeframe) {
+    return new Error(`Chart timeframe mismatch: expected ${expected.timeframe}, got ${actual.timeframe}.`);
   }
+  return new Error(`Chart dataset mismatch: expected ${expected.datasetId}, got ${actual.datasetId}.`);
 }
 
-function toBridgeExpectedIdentity(identity: ChartIdentity) {
-  if (!identity.symbol || !identity.timeframe) {
-    throw new Error('Expected chart identity requires chartId, symbol, and timeframe.');
+function assertIdentity(expected: ChartIdentity, actual: ChartIdentity): ChartIdentityV2 {
+  const exactExpected = requireChartIdentityV2(expected, 'Expected chart identity');
+  const exactActual = requireChartIdentityV2(actual, 'Live chart identity');
+  if (!sameChartIdentityV2(exactExpected, exactActual)) {
+    throw identityMismatch(exactExpected, exactActual);
   }
+  return exactExpected;
+}
+
+function toBridgeExpectedIdentity(identity: ChartIdentityV2): BridgeExpectedIdentity {
   return {
     chartId: identity.chartId,
     symbol: identity.symbol,
     resolution: identity.timeframe,
+    datasetId: identity.datasetId,
   };
+}
+
+function isChartMutation(command: ChartCommand): boolean {
+  return command.action !== 'getIndicatorValues' && command.action !== 'listPanes';
 }
 
 function toAgentDrawingInput(drawing: ReplaceDrawingGroupCommand['drawings'][number]) {
@@ -110,15 +134,34 @@ export class BridgeChartAdapter implements ChartPort {
     return this.transport.isConnected;
   }
 
+  async getCapabilities(): Promise<ChartCapabilities | null> {
+    if (!this.transport.binding) return null;
+    const chartId = this.requireChartId();
+    const raw = await this.transport.getContext(false);
+    return this.validateFreshBinding(
+      mapChartIdentity(chartId, raw),
+      mapChartCapabilities(raw),
+    ) ?? null;
+  }
+
   async getIdentity(): Promise<ChartIdentity> {
     const chartId = this.requireChartId();
-    return mapChartIdentity(chartId, await this.transport.getContext(false));
+    const raw = await this.transport.getContext(false);
+    const identity = mapChartIdentity(chartId, raw);
+    if (this.transport.binding) this.validateFreshBinding(identity, mapChartCapabilities(raw));
+    return identity;
   }
 
   async getContext(options: ChartContextOptions = {}): Promise<ChartContext> {
     const chartId = this.requireChartId();
     const raw = await this.transport.getContext(options.includeCandles ?? true);
-    return mapChartContext(chartId, raw);
+    const context = mapChartContext(chartId, raw);
+    return {
+      ...context,
+      capabilities: this.transport.binding
+        ? this.validateFreshBinding(context.identity, context.capabilities)
+        : undefined,
+    };
   }
 
   async execute(
@@ -126,22 +169,34 @@ export class BridgeChartAdapter implements ChartPort {
     options: ChartCommandOptions = {},
   ): Promise<ChartCommandResult> {
     const expectedIdentity = options.expectedIdentity;
-    if (expectedIdentity) assertIdentity(expectedIdentity, await this.getIdentity());
+    let exactExpected: ChartIdentityV2 | null = null;
+    if (isChartMutation(command)) {
+      const host = await this.readHostBinding();
+      this.requireStateV2Capability(host.capabilities);
+      if (!expectedIdentity) {
+        throw new Error('Chart mutation requires expected chart identity.');
+      }
+      exactExpected = assertIdentity(expectedIdentity, host.identity);
+    } else if (expectedIdentity) {
+      exactExpected = assertIdentity(expectedIdentity, (await this.readHostBinding()).identity);
+    }
     return requireSuccess(await this.transport.executeAction({
       ...command,
-      ...(expectedIdentity
-        ? { expectedIdentity: toBridgeExpectedIdentity(expectedIdentity) }
+      ...(exactExpected
+        ? { expectedIdentity: toBridgeExpectedIdentity(exactExpected) }
         : {}),
     }));
   }
 
   async replaceDrawingGroup(command: ReplaceDrawingGroupCommand): Promise<ChartCommandResult> {
-    assertIdentity(command.expectedIdentity, await this.getIdentity());
+    const host = await this.readHostBinding();
+    this.requireStateV2Capability(host.capabilities);
+    const exactExpected = assertIdentity(command.expectedIdentity, host.identity);
     return requireSuccess(await this.transport.executeAction({
       action: 'replaceAgentDrawingGroup',
       groupId: command.groupId,
       idempotencyKey: command.idempotencyKey,
-      expectedIdentity: toBridgeExpectedIdentity(command.expectedIdentity),
+      expectedIdentity: toBridgeExpectedIdentity(exactExpected),
       drawings: command.drawings.map(toAgentDrawingInput),
     }));
   }
@@ -154,5 +209,40 @@ export class BridgeChartAdapter implements ChartPort {
     const chartId = this.transport.chartId;
     if (!chartId) throw new Error('No chart identity announced. Wait for McpBridge ready.');
     return chartId;
+  }
+
+  private async readHostBinding(): Promise<{
+    identity: ChartIdentity;
+    capabilities: ChartCapabilities | undefined;
+  }> {
+    const chartId = this.requireChartId();
+    const announced = this.transport.binding;
+    if (!announced) {
+      throw new Error('Chart mutation requires authenticated state v2 pairing.');
+    }
+    const raw = await this.transport.getContext(false);
+    const identity = mapChartIdentity(chartId, raw);
+    return {
+      identity,
+      capabilities: this.validateFreshBinding(identity, mapChartCapabilities(raw)),
+    };
+  }
+
+  private validateFreshBinding(
+    identity: ChartIdentity,
+    capabilities: ChartCapabilities | undefined,
+  ): ChartCapabilities | undefined {
+    const announced = this.transport.binding;
+    if (!announced) return undefined;
+    assertIdentity(mapChartIdentity(announced.chartId, announced), identity);
+    return capabilities?.chartStateVersion === announced.capabilities.chartStateVersion
+      ? capabilities
+      : undefined;
+  }
+
+  private requireStateV2Capability(capabilities: ChartCapabilities | undefined): void {
+    if (capabilities?.chartStateVersion !== 2) {
+      throw new Error('Chart host lacks required chartStateVersion:2 capability.');
+    }
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestClient } from './_client.js';
+import { createTestClient, v2ChartContext } from './_client.js';
 import { bridge } from '../../src/bridge.js';
 import { chartState } from '../../src/chartState.js';
 import { session } from '../../src/session.js';
@@ -7,6 +7,12 @@ import { uptrendCandles, sidewaysCandles } from '../compression/fixtures.js';
 import { analyzeSession } from '../../src/compression/analyze.js';
 import type { LoadResponse } from '../../src/data/types.js';
 import type { BridgeAction, BridgeAgentDrawingInput } from '../../src/types.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
+
+const ANNOTATE_BINDING = {
+  chartId: 'primary', symbol: 'TEST', resolution: '1d', datasetId: 'dataset-test',
+  capabilities: { chartStateVersion: 2 as const },
+};
 
 // The chart's timestamp unit (ms here) is deliberately DIFFERENT from the MCP
 // session candle unit (yfinance seconds). annotate must anchor on the chart's
@@ -14,7 +20,10 @@ import type { BridgeAction, BridgeAgentDrawingInput } from '../../src/types.js';
 const CHART_ANCHOR = 1_700_000_000_000;
 
 function loadSession(candles: LoadResponse['candles']): void {
-  session.setLastLoad({ source: 'raw', symbol: 'TEST', timeframe: '1d', candles, fetched_at: Date.now() });
+  session.setLastLoad({
+    datasetId: createDatasetId('dataset-test'),
+    source: 'raw', symbol: 'TEST', timeframe: '1d', candles, fetched_at: Date.now(),
+  });
 }
 
 /** Every action annotate sent to the (mocked) bridge, in order. */
@@ -50,14 +59,15 @@ const isPositionBox = (t: string): boolean => /Position$/.test(t); // longPositi
 
 beforeEach(() => {
   vi.spyOn(bridge, 'chartId', 'get').mockReturnValue('primary');
-  vi.spyOn(bridge, 'getContext').mockResolvedValue({
+  vi.spyOn(bridge, 'binding', 'get').mockReturnValue(ANNOTATE_BINDING);
+  vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext({
     symbol: 'TEST',
     resolution: '1d',
     visibleCandles: [
       { timestamp: CHART_ANCHOR - 86_400_000, open: 100, high: 110, low: 90, close: 105, volume: 1_000 },
       { timestamp: CHART_ANCHOR, open: 105, high: 115, low: 95, close: 110, volume: 1_100 },
     ],
-  });
+  }, ANNOTATE_BINDING));
   vi.spyOn(bridge, 'executeAction').mockResolvedValue({ success: true });
 });
 

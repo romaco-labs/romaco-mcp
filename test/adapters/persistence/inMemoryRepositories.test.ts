@@ -44,6 +44,18 @@ describe('InMemoryDatasetRepository', () => {
     expect(await repo.getActive()).toBeNull();
   });
 
+  it('preserves coordinated datasetId and rejects conflicting reuse', async () => {
+    const repo = new InMemoryDatasetRepository(() => 'unused');
+    const datasetId = createDatasetId('shared-dataset-v2');
+    const saved = await repo.save({ ...dataset, datasetId });
+    const same = await repo.save({ ...dataset, datasetId, fetchedAt: 2000 });
+
+    expect(saved.datasetId).toBe(datasetId);
+    expect(same).toBe(saved);
+    await expect(repo.save({ ...dataset, datasetId, symbol: 'MSFT' }))
+      .rejects.toThrow(/already bound to different market data/);
+  });
+
   it('rejects unknown active ids and clears all state', async () => {
     const repo = new InMemoryDatasetRepository(() => 'one');
     const saved = await repo.save(dataset);

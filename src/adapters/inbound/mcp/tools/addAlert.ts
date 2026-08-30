@@ -6,6 +6,7 @@ import type { ChartDesiredStatePort } from '../../../../application/ports/chartD
 import { registerCatalogContractTool } from '../catalogContractTool.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
 import { addAlertDataSchema } from '../outputSchemas.js';
+import { requireChartIdentityV2 } from '../../../../domain/chart/model.js';
 
 function mapChartError(error: unknown): ApplicationError {
   if (error instanceof ApplicationError) return error;
@@ -40,13 +41,7 @@ export function registerAddAlert(
     },
     async ({ price, direction = 'cross', note }) => {
       try {
-        const identity = await chart.getIdentity();
-        if (!identity.symbol || !identity.timeframe) {
-          throw new ApplicationError('CHART_NOT_READY', 'Alert requires exact chart symbol and timeframe.', {
-            retryable: true,
-            recovery: { action: 'connect_chart', instruction: 'Load chart symbol/timeframe and retry.' },
-          });
-        }
+        const identity = requireChartIdentityV2(await chart.getIdentity(), 'Alert chart identity');
         const command = {
           action: 'addAlert' as const,
           price,

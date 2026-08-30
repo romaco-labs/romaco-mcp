@@ -7,7 +7,10 @@ import { cachedDetectPatterns } from '../compression/scanCache.js';
 import { PATTERN_KINDS } from '../compression/types.js';
 import { mapPatternToDrawings, patternGroupId } from './_patternDrawings.js';
 import type { ChartPort } from '../application/ports/chart.js';
-import type { ChartIdentity } from '../domain/chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartIdentityV2,
+} from '../domain/chart/model.js';
 
 const DESC =
   'Draw the GEOMETRY of a detected chart pattern on the user\'s browser chart: head & shoulders ' +
@@ -50,6 +53,15 @@ export function registerDrawPattern(server: McpServer, chart: ChartPort): void {
           isError: true,
         };
       }
+      if (!load.datasetId) {
+        return {
+          content: [{
+            type: 'text' as const,
+            text: 'Loaded candles lack datasetId. Reload through the V2 dataset workflow before drawing.',
+          }],
+          isError: true,
+        };
+      }
       // Capture candles and identity as one immutable workflow handle before any
       // await. A concurrent load must not let A geometry validate against B.
       const candles = load.candles;
@@ -75,10 +87,10 @@ export function registerDrawPattern(server: McpServer, chart: ChartPort): void {
       let tsScale = 1;
       let visLow = Infinity;
       let visHigh = -Infinity;
-      let expectedIdentity: ChartIdentity | null = null;
+      let expectedIdentity: ChartIdentityV2 | null = null;
       try {
         const context = await chart.getContext({ includeCandles: true });
-        expectedIdentity = context.identity;
+        expectedIdentity = requireChartIdentityV2(context.identity, 'Live chart identity');
         const vc = context.visibleCandles ?? [];
         for (const c of vc) {
           const lo = Number(c.low);
@@ -100,11 +112,12 @@ export function registerDrawPattern(server: McpServer, chart: ChartPort): void {
         if (
           context.identity.symbol !== load.symbol.toUpperCase()
           || context.identity.timeframe !== load.timeframe
+          || context.identity.datasetId !== load.datasetId
         ) {
           return {
             content: [{
               type: 'text' as const,
-              text: `romaco_draw_pattern: chart shows ${context.identity.symbol ?? 'unknown'} ${context.identity.timeframe ?? 'unknown'} but loaded analysis is for ${load.symbol} ${load.timeframe}.`,
+              text: `romaco_draw_pattern: live chart identity does not match loaded dataset ${load.datasetId}.`,
             }],
             isError: true,
           };
@@ -147,6 +160,7 @@ export function registerDrawPattern(server: McpServer, chart: ChartPort): void {
             chartId: identity.chartId,
             symbol: identity.symbol!,
             resolution: identity.timeframe!,
+            datasetId: identity.datasetId,
           },
           drawings: drawings.map(({ drawingType, points, label, style, paneId }) => ({
             drawingType, points, label, style, paneId,

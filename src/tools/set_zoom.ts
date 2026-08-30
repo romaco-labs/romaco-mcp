@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { bridge } from '../bridge.js';
 import { enrichBridgeResult } from './_guards.js';
+import type { ChartPort } from '../application/ports/chart.js';
 
-export function registerSetZoom(server: McpServer): void {
+export function registerSetZoom(server: McpServer, chart: ChartPort): void {
   server.registerTool(
     'romaco_set_zoom',
     {
@@ -26,7 +26,8 @@ export function registerSetZoom(server: McpServer): void {
         direction === 'in'
           ? ({ action: 'zoomIn', factor } as const)
           : ({ action: 'zoomOut', factor } as const);
-      const result = await bridge.executeAction(action);
+      const identity = await chart.getIdentity();
+      const result = await chart.execute(action, { expectedIdentity: identity });
       if (result.success) {
         return { content: [{ type: 'text' as const, text: `Zoomed ${direction}` }] };
       }
@@ -42,7 +43,8 @@ export function registerSetZoom(server: McpServer): void {
         'Reset the chart view to auto-fit all available data. Use after zooming or panning to return to the default overview.',
     },
     async () => {
-      const result = await bridge.executeAction({ action: 'resetView' });
+      const identity = await chart.getIdentity();
+      const result = await chart.execute({ action: 'resetView' }, { expectedIdentity: identity });
       if (result.success) {
         return { content: [{ type: 'text' as const, text: 'View reset to auto-fit' }] };
       }

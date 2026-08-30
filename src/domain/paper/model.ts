@@ -1,4 +1,7 @@
-import type { ChartIdentity } from '../chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartIdentity,
+} from '../chart/model.js';
 
 export type PaperPositionSide = 'long' | 'short';
 
@@ -27,15 +30,6 @@ export function assertPaperPositionIntent(intent: PaperPositionIntent): void {
   }
 }
 
-function exactIdentity(identity: ChartIdentity): asserts identity is ChartIdentity & {
-  symbol: string;
-  timeframe: NonNullable<ChartIdentity['timeframe']>;
-} {
-  if (!identity.symbol || !identity.timeframe) {
-    throw new Error('Paper position requires exact chartId, symbol, and timeframe identity.');
-  }
-}
-
 function part(value: string | number | undefined): string {
   const text = value === undefined ? '' : String(value);
   return `${text.length}:${text}`;
@@ -46,14 +40,14 @@ export function paperPositionFingerprint(
   identity: ChartIdentity,
   intent: PaperPositionIntent,
 ): string {
-  exactIdentity(identity);
+  const exactIdentity = requireChartIdentityV2(identity, 'Paper position identity');
   assertPaperPositionIntent(intent);
   return [
     'paper-position-v1',
-    part(identity.chartId),
-    part(identity.symbol),
-    part(identity.timeframe),
-    part(identity.datasetId),
+    part(exactIdentity.chartId),
+    part(exactIdentity.symbol),
+    part(exactIdentity.timeframe),
+    part(exactIdentity.datasetId),
     part(intent.side),
     part(intent.quantity),
     part(intent.stopLoss),

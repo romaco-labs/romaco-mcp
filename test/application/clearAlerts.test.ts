@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { ClearAlertsUseCase } from '../../src/application/use-cases/clearAlerts.js';
 import type { ChartPort } from '../../src/application/ports/chart.js';
 import { createChartId, type ChartAlertState } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 
 const identity = {
   chartId: createChartId('chart-aapl'), symbol: 'AAPL', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
 };
 
 function fixture(initialAlerts: ChartAlertState[] = [

@@ -1,13 +1,17 @@
 import { ApplicationError } from '../errors.js';
 import type { AgentDrawingGroupSummary, AgentDrawingJournalPort } from '../ports/agentDrawingJournal.js';
 import type { ChartPort } from '../ports/chart.js';
-import type { ChartIdentity } from '../../domain/chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartIdentity,
+  type ChartIdentityV2,
+} from '../../domain/chart/model.js';
 
 const AGENT_GROUP_PREFIX = 'romaco-mcp/';
 
 export interface ClearAgentDrawingsPlan {
   planId: string;
-  identity: ChartIdentity & { symbol: string; timeframe: NonNullable<ChartIdentity['timeframe']> };
+  identity: ChartIdentityV2;
   groups: readonly AgentDrawingGroupSummary[];
   drawingCount: number;
 }
@@ -18,20 +22,22 @@ export interface ClearAgentDrawingsResult extends ClearAgentDrawingsPlan {
 }
 
 function exactIdentity(identity: ChartIdentity): ClearAgentDrawingsPlan['identity'] {
-  if (!identity.symbol || !identity.timeframe) {
+  try {
+    return requireChartIdentityV2(identity, 'Drawing-clear identity');
+  } catch (cause) {
     throw new ApplicationError(
       'CHART_NOT_READY',
-      'Clearing agent drawings requires exact chartId, symbol, and timeframe identity.',
+      'Clearing agent drawings requires exact chartId, symbol, timeframe, and datasetId identity.',
       {
         retryable: true,
         recovery: {
           action: 'connect_chart',
-          instruction: 'Load a symbol and timeframe in the paired chart, then retry.',
+          instruction: 'Bind complete State V2 identity in the paired chart, then retry.',
         },
+        cause,
       },
     );
   }
-  return { ...identity, symbol: identity.symbol, timeframe: identity.timeframe };
 }
 
 function part(value: string | number | undefined): string {

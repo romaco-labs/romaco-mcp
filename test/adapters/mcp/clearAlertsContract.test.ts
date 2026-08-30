@@ -7,9 +7,11 @@ import { InMemoryApprovalStore } from '../../../src/adapters/outbound/security/I
 import type { ChartPort } from '../../../src/application/ports/chart.js';
 import { ClearAlertsUseCase } from '../../../src/application/use-cases/clearAlerts.js';
 import { createChartId, type ChartAlertState } from '../../../src/domain/chart/model.js';
+import { createDatasetId } from '../../../src/domain/dataset/model.js';
 
 const identity = {
   chartId: createChartId('chart-aapl'), symbol: 'AAPL', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
 };
 
 describe('romaco_clear_alerts structured approval contract', () => {

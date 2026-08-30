@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import { bridge } from '../bridge.js';
 import { enrichBridgeResult } from './_guards.js';
+import type { ChartPort } from '../application/ports/chart.js';
 
-export function registerGoToTimestamp(server: McpServer): void {
+export function registerGoToTimestamp(server: McpServer, chart: ChartPort): void {
   server.registerTool(
     'romaco_go_to_timestamp',
     {
@@ -14,7 +14,11 @@ export function registerGoToTimestamp(server: McpServer): void {
       },
     },
     async ({ timestamp }) => {
-      const result = await bridge.executeAction({ action: 'goToTimestamp', timestamp });
+      const identity = await chart.getIdentity();
+      const result = await chart.execute(
+        { action: 'goToTimestamp', timestamp },
+        { expectedIdentity: identity },
+      );
       if (result.success) {
         return {
           content: [

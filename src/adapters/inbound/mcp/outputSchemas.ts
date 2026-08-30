@@ -229,7 +229,10 @@ export const compressedChartContextSchema = z.object({
     chartId: z.string().nullable(),
     symbol: z.string().nullable(),
     timeframe: z.string().nullable(),
+    datasetId: z.string().nullable(),
   }).strict(),
+  chartStateVersion: z.number().int().nullable(),
+  writeReady: z.boolean(),
   lastPrice: z.number().nullable(),
   totalCandles: z.number(),
   visibleRange: z.object({
@@ -319,9 +322,9 @@ export const indicatorValuesDataSchema = z.object({
 
 const liveChartIdentitySchema = z.object({
   chartId: z.string().min(1),
-  symbol: z.string().min(1).optional(),
-  timeframe: timeframeSchema.optional(),
-  datasetId: z.string().min(1).optional(),
+  symbol: z.string().min(1),
+  timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
 }).strict();
 
 export const addDrawingDataSchema = z.object({

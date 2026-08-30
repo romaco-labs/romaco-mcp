@@ -18,7 +18,9 @@ describe('romaco_setup_chart exact dataset correlation', () => {
     const aapl = candles(100);
     const tsla = candles(200);
     const chart = new FakeChartPort({
-      identity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d' },
+      identity: {
+        chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d', datasetId: 'dataset_eval_1',
+      },
       connected: true,
       visibleCandles: aapl,
     });

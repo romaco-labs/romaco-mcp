@@ -52,7 +52,9 @@ describe('compressChartContext', () => {
 
   it('maps actual chart panel indicatorIds and preserves canonical identity', () => {
     const context = {
-      identity: { chartId: 'primary', symbol: 'AAPL', timeframe: '1h' },
+      identity: {
+        chartId: 'primary', symbol: 'AAPL', timeframe: '1h', datasetId: 'dataset-aapl',
+      },
       raw: {
         symbol: 'AAPL',
         resolution: '1h',
@@ -61,12 +63,17 @@ describe('compressChartContext', () => {
           { id: 'rsi-14', name: 'RSI', visible: true },
         ],
         panels: [{ id: 'panel-rsi', indicatorIds: ['rsi-14'] }],
+        capabilities: { chartStateVersion: 2 },
       },
     };
 
     const result = compressChartContext(context);
 
-    expect(result.identity).toEqual({ chartId: 'primary', symbol: 'AAPL', timeframe: '1h' });
+    expect(result.identity).toEqual({
+      chartId: 'primary', symbol: 'AAPL', timeframe: '1h', datasetId: 'dataset-aapl',
+    });
+    expect(result.chartStateVersion).toBe(2);
+    expect(result.writeReady).toBe(true);
     expect(result.panes).toEqual([
       { id: 'main', alias: 'main', indicatorNames: ['EMA'] },
       { id: 'panel-rsi', alias: 'rsi', indicatorNames: ['RSI'] },

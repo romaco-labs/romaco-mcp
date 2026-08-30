@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { createTestClient } from './_client.js';
+import { createTestClient, TEST_V2_BINDING, v2ChartContext } from './_client.js';
 import { session } from '../../src/session.js';
 import { bridge } from '../../src/bridge.js';
 
@@ -57,7 +57,11 @@ describe('gated tools — default (no ack) output stays under budget', () => {
 
   it('romaco_get_indicator_values: successful default payload stays <2KB', async () => {
     vi.spyOn(bridge, 'chartId', 'get').mockReturnValue('default');
-    vi.spyOn(bridge, 'getContext').mockResolvedValue({ symbol: 'AAPL', resolution: '1d' });
+    vi.spyOn(bridge, 'binding', 'get').mockReturnValue({ ...TEST_V2_BINDING, chartId: 'default' });
+    vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext({}, {
+      ...TEST_V2_BINDING,
+      chartId: 'default',
+    }));
     vi.spyOn(bridge, 'executeAction').mockResolvedValue({
       success: true,
       data: {

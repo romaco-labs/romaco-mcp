@@ -64,7 +64,7 @@ export function createServer(
   registerGetVisibleCandles(server);
   registerAddIndicator(server, runtime.chart, runtime.journal, contractOptions);
   registerAddDrawing(server, runtime.addDrawing, contractOptions);
-  registerSetZoom(server);       // also registers romaco_reset_view
+  registerSetZoom(server, runtime.chart);       // also registers romaco_reset_view
   registerAddAlert(server, runtime.chart, runtime.journal, contractOptions);
   registerRemoveAlert(server, runtime.chart, runtime.journal, contractOptions);
   registerClearAlerts(server, runtime.clearAlerts, runtime.approvals, contractOptions);
@@ -86,7 +86,7 @@ export function createServer(
   // Living Annotations — Phase 0 unlock
   registerListPanes(server, runtime.chart, contractOptions);
   registerGetIndicatorValues(server, runtime.chart, contractOptions);
-  registerGoToTimestamp(server);
+  registerGoToTimestamp(server, runtime.chart);
 
   // Headless data + analysis tools (no browser required)
   registerListTemplates(server);

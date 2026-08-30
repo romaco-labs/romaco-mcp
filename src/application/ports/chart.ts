@@ -2,6 +2,7 @@ import type {
   ChartCommand,
   ChartCommandResult,
   ChartContext,
+  ChartCapabilities,
   ChartIdentity,
   ChartSnapshot,
   ReplaceDrawingGroupCommand,
@@ -18,6 +19,8 @@ export interface ChartCommandOptions {
 
 export interface ChartPort {
   isConnected(): boolean;
+  /** Missing means legacy/unknown host and must fail closed for V2 writes/replay. */
+  getCapabilities?(): Promise<ChartCapabilities | null>;
   getIdentity(): Promise<ChartIdentity>;
   getContext(options?: ChartContextOptions): Promise<ChartContext>;
   execute(command: ChartCommand, options?: ChartCommandOptions): Promise<ChartCommandResult>;

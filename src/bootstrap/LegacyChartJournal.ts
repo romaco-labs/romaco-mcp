@@ -47,8 +47,8 @@ export class LegacyChartJournal implements ChartJournalPort, ChartDrawingJournal
     idempotencyKey: string,
     resourceIds: readonly string[] = [],
   ): void {
-    if (!identity.symbol || !identity.timeframe) {
-      throw new Error('Drawing journal identity requires chartId, symbol, and timeframe.');
+    if (!identity.symbol || !identity.timeframe || !identity.datasetId) {
+      throw new Error('Drawing journal identity requires chartId, symbol, timeframe, and datasetId.');
     }
     this.state.replaceDrawingGroup({
       action: 'replaceAgentDrawingGroup',
@@ -58,6 +58,7 @@ export class LegacyChartJournal implements ChartJournalPort, ChartDrawingJournal
         chartId: identity.chartId,
         symbol: identity.symbol,
         resolution: identity.timeframe,
+        datasetId: identity.datasetId,
       },
       drawings: drawings.map(({ drawingType, points, label, style, paneId }) => ({
         drawingType,

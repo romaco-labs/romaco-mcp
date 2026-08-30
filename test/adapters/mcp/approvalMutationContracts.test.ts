@@ -6,8 +6,13 @@ import { createProductionRuntime } from '../../../src/bootstrap/runtime.js';
 import { bridge } from '../../../src/bridge.js';
 import { chartState } from '../../../src/chartState.js';
 import { createChartId } from '../../../src/domain/chart/model.js';
+import { createDatasetId } from '../../../src/domain/dataset/model.js';
+import { TEST_V2_BINDING, v2ChartContext } from '../../tools/_client.js';
 
-const identity = { chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const };
+const identity = {
+  chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
+};
 
 async function clientFixture() {
   const server = createServer(createProductionRuntime());
@@ -24,7 +29,8 @@ function structured(result: Awaited<ReturnType<Client['callTool']>>): any {
 
 beforeEach(() => {
   vi.spyOn(bridge, 'chartId', 'get').mockReturnValue('primary');
-  vi.spyOn(bridge, 'getContext').mockResolvedValue({ symbol: 'AAPL', resolution: '1d' });
+  vi.spyOn(bridge, 'binding', 'get').mockReturnValue(TEST_V2_BINDING);
+  vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext());
   vi.spyOn(bridge, 'executeAction').mockResolvedValue({
     success: true,
     data: { positionId: 'host-paper-1', drawingIds: [] },
@@ -42,7 +48,7 @@ describe('approval-gated chart mutation contracts', () => {
       action: 'replaceAgentDrawingGroup',
       groupId: 'romaco-mcp/thesis',
       idempotencyKey: 'thesis-1',
-      expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+      expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       drawings: [{ drawingType: 'horizontalLine', points: [{ timestamp: 1, price: 100 }] }],
     }, identity);
     chartState.recordDrawing({
@@ -84,7 +90,7 @@ describe('approval-gated chart mutation contracts', () => {
         action: 'replaceAgentDrawingGroup',
         groupId: 'romaco-mcp/thesis',
         drawings: [],
-        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       }));
       expect(chartState.snapshot().drawingGroups).toHaveLength(0);
       expect(chartState.snapshot().drawings).toHaveLength(1);
@@ -107,7 +113,7 @@ describe('approval-gated chart mutation contracts', () => {
   it('rejects stale clear plan and consumes token without a chart write', async () => {
     chartState.replaceDrawingGroup({
       action: 'replaceAgentDrawingGroup', groupId: 'romaco-mcp/thesis', idempotencyKey: 'one',
-      expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' }, drawings: [],
+      expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' }, drawings: [],
     }, identity);
     const { client, close } = await clientFixture();
     try {
@@ -115,7 +121,7 @@ describe('approval-gated chart mutation contracts', () => {
       const parameters = structured(preview).error.recovery.parameters;
       chartState.replaceDrawingGroup({
         action: 'replaceAgentDrawingGroup', groupId: 'romaco-mcp/new', idempotencyKey: 'two',
-        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' }, drawings: [],
+        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' }, drawings: [],
       }, identity);
 
       const stale = await client.callTool({
@@ -173,7 +179,7 @@ describe('approval-gated chart mutation contracts', () => {
       expect(bridge.executeAction).toHaveBeenCalledWith(expect.objectContaining({
         action: 'openPaperLong',
         quantity: 2,
-        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       }));
 
       const replay = await client.callTool({ name: 'romaco_open_paper_position', arguments: input });

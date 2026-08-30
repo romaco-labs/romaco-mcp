@@ -1,6 +1,10 @@
 import type { MarketSummary, PatternHit } from '../../compression/types.js';
 import type { AnalysisRecord } from '../../domain/analysis/model.js';
-import type { ChartCommand, ChartIdentity } from '../../domain/chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartCommand,
+  type ChartIdentity,
+} from '../../domain/chart/model.js';
 import type { DatasetRecord } from '../../domain/dataset/model.js';
 import type { ChartPort } from '../ports/chart.js';
 import type { ChartJournalPort } from '../ports/chartJournal.js';
@@ -62,10 +66,14 @@ export class AnnotateThesisUseCase {
     if (!dataset) throw new Error(`Dataset ${artifact.datasetId} not found.`);
 
     const context = await this.chart.getContext({ includeCandles: true });
-    const identity = context.identity;
-    if (identity.symbol !== dataset.symbol || identity.timeframe !== dataset.timeframe) {
+    const identity = requireChartIdentityV2(context.identity, 'Annotation chart identity');
+    if (
+      identity.symbol !== dataset.symbol
+      || identity.timeframe !== dataset.timeframe
+      || identity.datasetId !== dataset.datasetId
+    ) {
       throw new Error(
-        `Chart shows ${identity.symbol ?? 'unknown'} ${identity.timeframe ?? 'unknown'} but analysis is for ${dataset.symbol} ${dataset.timeframe}.`,
+        `Chart identity does not match analysis dataset ${dataset.datasetId}.`,
       );
     }
     const candles = context.visibleCandles ?? [];

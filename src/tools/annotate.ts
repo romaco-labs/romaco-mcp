@@ -2,8 +2,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { bridge } from '../bridge.js';
 import { session } from '../session.js';
 import { mapChartIdentity } from '../adapters/outbound/chart/mapChartContext.js';
-import type { ChartIdentity } from '../domain/chart/model.js';
-import { toBridgeExpectedIdentity } from './_chartIdentity.js';
+import {
+  requireChartIdentityV2,
+  sameChartIdentityV2,
+  type ChartIdentityV2,
+} from '../domain/chart/model.js';
+import { requireLiveChartIdentity, toBridgeExpectedIdentity } from './_chartIdentity.js';
 import { chartState } from '../chartState.js';
 import { enrichBridgeResult } from './_guards.js';
 import { analyzeSession } from '../compression/analyze.js';
@@ -63,7 +67,11 @@ export function registerAnnotate(server: McpServer): void {
     // 1. Locally-computed analysis — verdict + levels + pattern + setup from the
     //    SAME MarketSummary, so what was said and what gets drawn cannot drift.
     let analysis: ReturnType<typeof analyzeSession>;
+    const loaded = session.getLastLoad();
     try {
+      if (!loaded?.datasetId) {
+        throw new Error('Loaded candles lack datasetId. Reload through the V2 dataset workflow.');
+      }
       analysis = analyzeSession(session.requireCandles());
     } catch (err) {
       return { content: [{ type: 'text' as const, text: err instanceof Error ? err.message : String(err) }], isError: true };
@@ -74,20 +82,29 @@ export function registerAnnotate(server: McpServer): void {
     //    the host's ms). Fail-fast here if no chart / bridge.
     let anchorTs: number;
     let zoneLeftTs: number;
-    let identity: ChartIdentity;
+    let identity: ChartIdentityV2;
     let visLow = Infinity;
     let visHigh = -Infinity;
     try {
+      identity = await requireLiveChartIdentity();
       const ctx = (await bridge.getContext(true)) as {
-        symbol?: unknown;
-        resolution?: unknown;
         visibleCandles?: Array<Record<string, unknown>>;
       };
       const chartId = bridge.chartId;
       if (!chartId) throw new Error('No chart identity announced. Wait for McpBridge ready.');
-      identity = mapChartIdentity(chartId, ctx);
-      if (!identity.symbol || !identity.timeframe) {
-        throw new Error('Live chart identity requires symbol and timeframe.');
+      const contextIdentity = requireChartIdentityV2(
+        mapChartIdentity(chartId, ctx),
+        'Visible chart identity',
+      );
+      if (!sameChartIdentityV2(identity, contextIdentity)) {
+        throw new Error('Chart identity changed while reading visible candles.');
+      }
+      if (
+        identity.datasetId !== loaded.datasetId
+        || identity.symbol !== loaded.symbol.toUpperCase()
+        || identity.timeframe !== loaded.timeframe
+      ) {
+        throw new Error(`Live chart identity does not match loaded dataset ${loaded.datasetId}.`);
       }
       const vc = ctx?.visibleCandles ?? [];
       const last = vc[vc.length - 1];
@@ -181,7 +198,12 @@ export function registerAnnotate(server: McpServer): void {
         const needHigh = Math.max(visHigh, setup.stop, setup.target);
         if (needLow < visLow || needHigh > visHigh) {
           const pad = (needHigh - needLow) * 0.04;
-          await bridge.executeAction({ action: 'setPriceRange', min: needLow - pad, max: needHigh + pad });
+          await bridge.executeAction({
+            action: 'setPriceRange',
+            min: needLow - pad,
+            max: needHigh + pad,
+            expectedIdentity,
+          });
         }
       }
 
