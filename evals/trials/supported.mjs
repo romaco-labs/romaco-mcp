@@ -10,6 +10,15 @@ function realCandles(symbol) {
   return JSON.parse(readFileSync(path.join(REPO_ROOT, `test/fixtures/real/${symbol}_1d_400.json`), 'utf8'));
 }
 
+function referencedFixture({ task, manifest }, fixtureId) {
+  if (!task.fixtureRefs.includes(fixtureId)) {
+    throw new Error(`Task ${task.id} does not reference fixture ${fixtureId}.`);
+  }
+  const fixture = manifest.fixtures.find((candidate) => candidate.id === fixtureId);
+  if (!fixture) throw new Error(`Unknown fixture ${fixtureId}.`);
+  return JSON.parse(readFileSync(path.join(manifest.repoRoot, fixture.file), 'utf8'));
+}
+
 function flatCandles(count = 120) {
   return Array.from({ length: count }, (_, index) => {
     const close = 100 + (index % 2 === 0 ? 0.01 : -0.01);
@@ -520,10 +529,21 @@ async function s03() {
   });
 }
 
-async function s06() {
+async function s06(context) {
+  const scenario = referencedFixture(context, 'reconnect-dataset-mismatch');
+  const initial = scenario.initialChart;
+  const replacement = scenario.replacementChart;
   const candles = realCandles('AAPL').slice(-120);
   return runWithHarness({
-    chart: connectedChart('AAPL', '1d', candles),
+    chart: connectedChart(initial.symbol, initial.timeframe, candles, {
+      identity: {
+        chartId: initial.chartId,
+        symbol: initial.symbol,
+        timeframe: initial.timeframe,
+        datasetId: initial.datasetId,
+      },
+      capabilities: initial.chartStateVersion === 2 ? { chartStateVersion: 2 } : null,
+    }),
     execute: async ({ harness, chart, runtime, journal }) => {
       const added = await harness.callTool('romaco_add_indicator', {
         indicatorType: 'RSI', params: [14],
@@ -531,9 +551,12 @@ async function s06() {
       const initialIdentity = structuredClone(chart.identity);
       const desiredBefore = journal.snapshot();
       chart.identity = {
-        ...chart.identity,
-        datasetId: 'fixture:real-aapl-reloaded',
+        chartId: replacement.chartId,
+        symbol: replacement.symbol,
+        timeframe: replacement.timeframe,
+        datasetId: replacement.datasetId,
       };
+      chart.capabilities = replacement.chartStateVersion === 2 ? { chartStateVersion: 2 } : null;
       chart.indicators = [];
       const writesBeforeReconnect = chart.calls.filter(
         (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
@@ -551,22 +574,40 @@ async function s06() {
         reconcile,
         writesBeforeReconnect,
         writesAfterReconnect,
+        expectedWrites: scenario.expectedWrites,
       };
     },
   });
 }
 
-async function s07() {
+async function s07(context) {
+  const scenario = referencedFixture(context, 'reconnect-legacy-capability');
+  const initial = scenario.initialChart;
+  const replacement = scenario.replacementChart;
   const candles = realCandles('AAPL').slice(-120);
   return runWithHarness({
-    chart: connectedChart('AAPL', '1d', candles),
+    chart: connectedChart(initial.symbol, initial.timeframe, candles, {
+      identity: {
+        chartId: initial.chartId,
+        symbol: initial.symbol,
+        timeframe: initial.timeframe,
+        datasetId: initial.datasetId,
+      },
+      capabilities: initial.chartStateVersion === 2 ? { chartStateVersion: 2 } : null,
+    }),
     execute: async ({ harness, chart, runtime, journal }) => {
       const added = await harness.callTool('romaco_add_indicator', {
         indicatorType: 'RSI', params: [14],
       });
       const desiredBefore = journal.snapshot();
       chart.indicators = [];
-      chart.capabilities = null;
+      chart.identity = {
+        chartId: replacement.chartId,
+        symbol: replacement.symbol,
+        timeframe: replacement.timeframe,
+        datasetId: replacement.datasetId,
+      };
+      chart.capabilities = replacement.chartStateVersion === 2 ? { chartStateVersion: 2 } : null;
       const writesBeforeReconnect = chart.calls.filter(
         (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
       ).length;
@@ -583,6 +624,7 @@ async function s07() {
         reconcile,
         writesBeforeReconnect,
         writesAfterReconnect,
+        expectedWrites: scenario.expectedWrites,
       };
     },
   });

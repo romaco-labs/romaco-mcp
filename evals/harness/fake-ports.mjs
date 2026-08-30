@@ -105,6 +105,10 @@ export class FakeChartPort {
     return copy(this.identity);
   }
 
+  async getCapabilities() {
+    return this.capabilities ? copy(this.capabilities) : null;
+  }
+
   async getContext({ includeCandles = false } = {}) {
     this.calls.push({ operation: 'getContext', includeCandles });
     return {
