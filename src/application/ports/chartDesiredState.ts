@@ -31,8 +31,9 @@ export interface ChartDesiredStateSnapshot {
 /**
  * Desired chart state owned by application workflows.
  *
- * Entries without complete chartId + symbol + timeframe attribution must never
- * cross this port. Reconciliation can therefore fail closed by exact identity.
+ * Entries require complete chartId + symbol + timeframe + datasetId attribution.
+ * Reconciliation treats legacy/incomplete entries as non-replayable and matches
+ * all four fields before any host write.
  */
 export interface ChartDesiredStatePort extends ChartJournalPort, ChartDrawingJournalPort {
   recordAlert(
