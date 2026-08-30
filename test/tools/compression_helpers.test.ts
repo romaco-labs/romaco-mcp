@@ -55,6 +55,7 @@ describe('compressChartContext', () => {
       identity: {
         chartId: 'primary', symbol: 'AAPL', timeframe: '1h', datasetId: 'dataset-aapl',
       },
+      capabilities: { chartStateVersion: 2 },
       raw: {
         symbol: 'AAPL',
         resolution: '1h',
@@ -78,6 +79,21 @@ describe('compressChartContext', () => {
       { id: 'main', alias: 'main', indicatorNames: ['EMA'] },
       { id: 'panel-rsi', alias: 'rsi', indicatorNames: ['RSI'] },
     ]);
+  });
+
+  it('never trusts a state v2 capability claimed only by raw legacy context', () => {
+    const result = compressChartContext({
+      identity: {
+        chartId: 'primary', symbol: 'AAPL', timeframe: '1h', datasetId: 'dataset-aapl',
+      },
+      capabilities: undefined,
+      raw: {
+        capabilities: { chartStateVersion: 2 },
+      },
+    });
+
+    expect(result.chartStateVersion).toBeNull();
+    expect(result.writeReady).toBe(false);
   });
 
   it('handles empty / undefined input gracefully', () => {

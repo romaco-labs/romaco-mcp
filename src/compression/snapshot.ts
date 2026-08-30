@@ -104,8 +104,10 @@ export function compressChartContext(ctx: unknown): CompressedChartContext {
       timeframe: wrapper.identity?.timeframe ?? c.resolution ?? null,
       datasetId: wrapper.identity?.datasetId ?? null,
   };
-  const chartStateVersion = typeof c.capabilities?.chartStateVersion === 'number'
-    ? c.capabilities.chartStateVersion
+  // Only adapter-sanitized capabilities are trusted. `raw` remains diagnostic
+  // host payload and may contain unauthenticated legacy claims.
+  const chartStateVersion = typeof wrapper.capabilities?.chartStateVersion === 'number'
+    ? wrapper.capabilities.chartStateVersion
     : null;
   return {
     identity,
