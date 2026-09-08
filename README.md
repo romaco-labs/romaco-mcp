@@ -235,7 +235,7 @@ restart/crash does not provide durable exactly-once execution.
 
 ## Evaluation status
 
-`npm run eval:offline` validates 28 declared scenarios and currently executes 24
+`npm run eval:offline` validates 30 declared scenarios and currently executes 26
 deterministic MCP conformance workflows; 4 remain explicitly `planned`. Reported
 success rate uses executed runnable workflows as denominator and always reports
 planned work plus concrete blockers separately. Runnable failures or missing runnable workflow/grader
