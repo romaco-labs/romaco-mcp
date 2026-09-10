@@ -199,7 +199,7 @@ describe('hex-migrated MCP output contracts', () => {
     });
   });
 
-  it('advertises outputSchema for every migrated headless tool', async () => {
+  it('advertises outputSchema for every migrated tool covered here', async () => {
     const tools = await harness.client.listTools();
     for (const name of [
       'romaco_calculate_position_size',
@@ -208,6 +208,7 @@ describe('hex-migrated MCP output contracts', () => {
       'romaco_thesis',
       'romaco_thesis_batch',
       'romaco_detect_patterns',
+      'romaco_draw_pattern',
     ]) {
       expect(tools.tools.find((tool) => tool.name === name)?.outputSchema).toMatchObject({
         type: 'object',

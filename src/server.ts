@@ -17,7 +17,7 @@ import { registerAnalyzeMarket } from './tools/analyze_market.js';
 import { registerThesis } from './tools/thesis.js';
 import { registerThesisBatch } from './tools/thesis_batch.js';
 import { registerAnnotate } from './adapters/inbound/mcp/tools/annotateThesis.js';
-import { registerDrawPattern } from './tools/draw_pattern.js';
+import { registerDrawPattern } from './adapters/inbound/mcp/tools/drawPattern.js';
 import { registerFindLevels } from './tools/find_levels.js';
 import { registerDetectPatterns } from './tools/detect_patterns.js';
 import { registerSetupChart } from './tools/setup_chart.js';
@@ -111,7 +111,7 @@ export function createServer(
     runtime.approvals,
     contractOptions,
   );
-  registerDrawPattern(server, runtime.chart);
+  registerDrawPattern(server, runtime.drawPattern, contractOptions);
   registerFindLevels(server);
   registerDetectPatterns(server, runtime.resolveThesis, contractOptions);
   registerCalculatePositionSize(server, undefined, contractOptions);

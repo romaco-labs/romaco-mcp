@@ -13,6 +13,9 @@ import type { ChartPort } from '../../src/application/ports/chart.js';
 import { createChartId } from '../../src/domain/chart/model.js';
 import { createDatasetId } from '../../src/domain/dataset/model.js';
 import { registerDrawPattern } from '../../src/tools/draw_pattern.js';
+import { DrawPatternUseCase } from '../../src/application/use-cases/drawPattern.js';
+import { LegacySessionDatasetSource } from '../../src/bootstrap/LegacySessionDatasetSource.js';
+import { LegacyChartJournal } from '../../src/bootstrap/LegacyChartJournal.js';
 
 // Chart speaks milliseconds; the MCP session candles are unix seconds. The
 // tool must sniff the mismatch and scale pattern timestamps ×1000.
@@ -77,6 +80,18 @@ describe('romaco_draw_pattern', () => {
       const res = await callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       expect(res.isError).toBe(false);
       expect(res.text).toMatch(/Drew head_shoulders/);
+      expect(res.raw.structuredContent).toMatchObject({
+        status: 'partial',
+        data: {
+          chartId: 'primary',
+          datasetId: 'dataset-test',
+          symbol: 'TEST',
+          timeframe: '1h',
+          pattern: { kind: 'head_shoulders' },
+          groupId: 'romaco-mcp/pattern/hs',
+          replaced: true,
+        },
+      });
 
       // Atomic family replace is the FIRST bridge action.
       expect(allActions()[0]).toMatchObject({
@@ -135,6 +150,16 @@ describe('romaco_draw_pattern', () => {
       const res = await callTool('romaco_draw_pattern', { kind: 'double_top' });
       expect(res.isError).toBe(false);
       expect(res.text).toMatch(/No recent double_top.*nothing drawn/);
+      expect(res.raw.structuredContent).toMatchObject({
+        status: 'noop',
+        data: {
+          chartId: null,
+          datasetId: 'dataset-test',
+          pattern: null,
+          drawingCount: 0,
+          replaced: false,
+        },
+      });
       expect(allActions()).toHaveLength(0); // not even a group remove
     } finally {
       await close();
@@ -304,7 +329,14 @@ describe('romaco_draw_pattern', () => {
       captureSnapshot: async (format) => ({ format, dataUrl: '' }),
     };
     const server = new McpServer({ name: 'draw-pattern-port-test', version: '0.0.0' });
-    registerDrawPattern(server, chart);
+    registerDrawPattern(
+      server,
+      new DrawPatternUseCase(
+        new LegacySessionDatasetSource(),
+        chart,
+        new LegacyChartJournal(),
+      ),
+    );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: 'test', version: '0.0.0' }, { capabilities: {} });

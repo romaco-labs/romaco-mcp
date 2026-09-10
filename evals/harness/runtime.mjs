@@ -5,6 +5,7 @@ import { InMemoryDatasetRepository } from '../../dist/adapters/outbound/persiste
 import { AnnotateThesisUseCase } from '../../dist/application/use-cases/annotateThesis.js';
 import { AnalyzeBatchUseCase } from '../../dist/application/use-cases/analyzeBatch.js';
 import { AddDrawingUseCase } from '../../dist/application/use-cases/addDrawing.js';
+import { DrawPatternUseCase } from '../../dist/application/use-cases/drawPattern.js';
 import { ClearAgentDrawingsUseCase } from '../../dist/application/use-cases/clearAgentDrawings.js';
 import { OpenPaperPositionUseCase } from '../../dist/application/use-cases/openPaperPosition.js';
 import { ReconcileChartStateUseCase } from '../../dist/application/use-cases/reconcileChartState.js';
@@ -278,6 +279,7 @@ export function createEvalRuntime({ marketData, chart }) {
   const setupChart = new SetupChartUseCase(loadDataset, chart, presets, journal);
   const annotateThesis = new AnnotateThesisUseCase(resolveThesis, datasets, chart, journal);
   const addDrawing = new AddDrawingUseCase(chart, new LegacyDrawingTemplateCatalog(), journal);
+  const drawPattern = new DrawPatternUseCase({ read: () => projection.active }, chart, journal);
   const clearAgentDrawings = new ClearAgentDrawingsUseCase(chart, journal);
   const openPaperPosition = new OpenPaperPositionUseCase(
     chart,
@@ -308,6 +310,7 @@ export function createEvalRuntime({ marketData, chart }) {
       journal,
       analyzeBatch,
       addDrawing,
+      drawPattern,
       clearAgentDrawings,
       openPaperPosition,
       reconcileChart,

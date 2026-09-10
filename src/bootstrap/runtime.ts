@@ -24,6 +24,7 @@ import { InMemoryPaperPositionIdempotencyStore } from '../adapters/outbound/pers
 import { ReconcileChartStateUseCase } from '../application/use-cases/reconcileChartState.js';
 import { ClearAlertsUseCase } from '../application/use-cases/clearAlerts.js';
 import { SerializedActiveSessionActivation } from '../application/use-cases/serializedActiveSessionActivation.js';
+import { DrawPatternUseCase } from '../application/use-cases/drawPattern.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -34,6 +35,7 @@ export interface ApplicationRuntime {
   presetNames: readonly string[];
   resolveThesis: ResolveThesisArtifactUseCase;
   annotateThesis: AnnotateThesisUseCase;
+  drawPattern: DrawPatternUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
   journal: ChartDesiredStatePort;
@@ -63,10 +65,11 @@ export function createProductionRuntime(): ApplicationRuntime {
   );
   const journal = new LegacyChartJournal();
   const drawingTemplates = new LegacyDrawingTemplateCatalog();
+  const activeDatasetSource = new LegacySessionDatasetSource();
   const resolveThesis = new ResolveThesisArtifactUseCase(
     datasets,
     analyses,
-    new LegacySessionDatasetSource(),
+    activeDatasetSource,
     activeSessionActivation,
   );
   const approvals = new InMemoryApprovalStore();
@@ -98,5 +101,6 @@ export function createProductionRuntime(): ApplicationRuntime {
       chart,
       journal,
     ),
+    drawPattern: new DrawPatternUseCase(activeDatasetSource, chart, journal),
   };
 }

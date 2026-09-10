@@ -340,6 +340,20 @@ export const addDrawingDataSchema = z.object({
   identity: liveChartIdentitySchema,
 }).strict();
 
+export const drawPatternDataSchema = z.object({
+  chartId: z.string().min(1).nullable(),
+  datasetId: z.string().min(1),
+  symbol: z.string().min(1),
+  timeframe: timeframeSchema,
+  pattern: trimmedPatternSchema.nullable(),
+  groupId: z.string().min(1).nullable(),
+  drawingIds: z.array(z.string().min(1)),
+  drawingCount: z.number().int().nonnegative(),
+  replaced: z.boolean(),
+  idempotencyKey: z.string().min(1).nullable(),
+  failures: z.array(z.string().min(1)),
+}).strict();
+
 export const annotateDataSchema = z.object({
   analysisId: z.string().min(1),
   datasetId: z.string().min(1),

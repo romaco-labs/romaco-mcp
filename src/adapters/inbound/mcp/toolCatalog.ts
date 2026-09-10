@@ -390,8 +390,8 @@ export const ROMACO_TOOL_CATALOG = [
     output: {
       schemaId: 'romaco.draw-pattern.v1',
       summary: 'Atomic detected-pattern drawing-group replacement result.',
-      dataFields: ['pattern', 'groupId', 'drawingIds', 'replaced', 'failures'],
-      identityFields: ['chartId', 'datasetId', 'analysisId', 'symbol', 'timeframe'],
+      dataFields: ['pattern', 'groupId', 'drawingIds', 'drawingCount', 'replaced', 'idempotencyKey', 'failures'],
+      identityFields: ['chartId', 'datasetId', 'symbol', 'timeframe'],
       contentKinds: TEXT,
       supportsNoop: true,
       supportsPartial: true,
