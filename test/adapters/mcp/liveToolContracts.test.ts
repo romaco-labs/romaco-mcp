@@ -8,12 +8,14 @@ import { registerListPanes } from '../../../src/adapters/inbound/mcp/tools/listP
 import { registerCaptureSnapshot } from '../../../src/adapters/inbound/mcp/tools/captureSnapshot.js';
 import { registerAddIndicator } from '../../../src/adapters/inbound/mcp/tools/addIndicator.js';
 import { registerGetIndicatorValues } from '../../../src/adapters/inbound/mcp/tools/getIndicatorValues.js';
+import { registerSetZoom } from '../../../src/adapters/inbound/mcp/tools/chartView.js';
 import type { AnnotateThesisUseCase } from '../../../src/application/use-cases/annotateThesis.js';
 import type { ChartPort } from '../../../src/application/ports/chart.js';
 import { createAnalysisId } from '../../../src/domain/analysis/model.js';
 import { createChartId } from '../../../src/domain/chart/model.js';
 import { createDatasetId } from '../../../src/domain/dataset/model.js';
 import { InMemoryApprovalStore } from '../../../src/adapters/outbound/security/InMemoryApprovalStore.js';
+import { ChartViewUseCase } from '../../../src/application/use-cases/chartView.js';
 
 const identity = {
   chartId: createChartId('chart_aapl'),
@@ -51,6 +53,8 @@ function chart(): ChartPort {
           data: { id: 'rsi-14', name: 'RSI', params: [14], series: [{ key: 'value', values: [45, 55] }] },
         };
       }
+      if (command.action === 'zoomIn') return { success: true, data: { zoomLevel: 2.5 } };
+      if (command.action === 'resetView') return { success: true, data: { zoomLevel: 1 } };
       return { success: true };
     },
     replaceDrawingGroup: async () => ({ success: true }),
@@ -97,6 +101,7 @@ describe('live hex MCP output contracts', () => {
       replaceDrawingGroup: () => {},
     });
     registerGetIndicatorValues(server, chartPort);
+    registerSetZoom(server, new ChartViewUseCase(chartPort));
     registerAnnotate(server, {
       execute: async () => ({
         artifact,
@@ -212,6 +217,40 @@ describe('live hex MCP output contracts', () => {
         format: 'concise',
         indicatorId: 'rsi-14',
         values: { id: 'rsi-14', name: 'RSI', lastValues: { value: 55 } },
+      },
+    });
+  });
+
+  it('returns exact identity and resulting zoom for zoom and reset', async () => {
+    const zoom = await client.callTool({
+      name: 'romaco_set_zoom',
+      arguments: { direction: 'in', factor: 2 },
+    });
+    expect(zoom.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'text', text: 'Zoomed in' }),
+    ]));
+    expect(zoom.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        chartId: 'chart_aapl',
+        datasetId: 'dataset_aapl',
+        direction: 'in',
+        factor: 2,
+        zoomLevel: 2.5,
+      },
+    });
+
+    const reset = await client.callTool({ name: 'romaco_reset_view', arguments: {} });
+    expect(reset.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'text', text: 'View reset to auto-fit' }),
+    ]));
+    expect(reset.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        chartId: 'chart_aapl',
+        datasetId: 'dataset_aapl',
+        reset: true,
+        zoomLevel: 1,
       },
     });
   });

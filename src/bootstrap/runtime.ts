@@ -25,6 +25,7 @@ import { ReconcileChartStateUseCase } from '../application/use-cases/reconcileCh
 import { ClearAlertsUseCase } from '../application/use-cases/clearAlerts.js';
 import { SerializedActiveSessionActivation } from '../application/use-cases/serializedActiveSessionActivation.js';
 import { DrawPatternUseCase } from '../application/use-cases/drawPattern.js';
+import { ChartViewUseCase } from '../application/use-cases/chartView.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -36,6 +37,7 @@ export interface ApplicationRuntime {
   resolveThesis: ResolveThesisArtifactUseCase;
   annotateThesis: AnnotateThesisUseCase;
   drawPattern: DrawPatternUseCase;
+  chartView: ChartViewUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
   journal: ChartDesiredStatePort;
@@ -102,5 +104,6 @@ export function createProductionRuntime(): ApplicationRuntime {
       journal,
     ),
     drawPattern: new DrawPatternUseCase(activeDatasetSource, chart, journal),
+    chartView: new ChartViewUseCase(chart),
   };
 }

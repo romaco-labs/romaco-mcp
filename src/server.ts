@@ -4,7 +4,7 @@ import { registerGetChartContext } from './tools/get_chart_context.js';
 import { registerGetVisibleCandles } from './tools/get_visible_candles.js';
 import { registerAddIndicator } from './tools/add_indicator.js';
 import { registerAddDrawing } from './adapters/inbound/mcp/tools/addDrawing.js';
-import { registerSetZoom } from './tools/set_zoom.js';
+import { registerSetZoom } from './adapters/inbound/mcp/tools/chartView.js';
 import { registerAddAlert } from './tools/add_alert.js';
 import { registerRemoveAlert } from './tools/remove_alert.js';
 import { registerClearAlerts } from './adapters/inbound/mcp/tools/clearAlerts.js';
@@ -64,7 +64,7 @@ export function createServer(
   registerGetVisibleCandles(server);
   registerAddIndicator(server, runtime.chart, runtime.journal, contractOptions);
   registerAddDrawing(server, runtime.addDrawing, contractOptions);
-  registerSetZoom(server, runtime.chart);       // also registers romaco_reset_view
+  registerSetZoom(server, runtime.chartView, contractOptions); // also registers romaco_reset_view
   registerAddAlert(server, runtime.chart, runtime.journal, contractOptions);
   registerRemoveAlert(server, runtime.chart, runtime.journal, contractOptions);
   registerClearAlerts(server, runtime.clearAlerts, runtime.approvals, contractOptions);

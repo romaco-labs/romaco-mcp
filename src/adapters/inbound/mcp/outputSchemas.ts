@@ -354,6 +354,25 @@ export const drawPatternDataSchema = z.object({
   failures: z.array(z.string().min(1)),
 }).strict();
 
+export const setZoomDataSchema = z.object({
+  chartId: z.string().min(1),
+  symbol: z.string().min(1),
+  timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
+  direction: z.enum(['in', 'out']),
+  factor: z.number().finite().min(1.05).max(5),
+  zoomLevel: z.number().finite().nullable(),
+}).strict();
+
+export const resetViewDataSchema = z.object({
+  chartId: z.string().min(1),
+  symbol: z.string().min(1),
+  timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
+  reset: z.literal(true),
+  zoomLevel: z.number().finite().nullable(),
+}).strict();
+
 export const annotateDataSchema = z.object({
   analysisId: z.string().min(1),
   datasetId: z.string().min(1),
