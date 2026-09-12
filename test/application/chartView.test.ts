@@ -85,4 +85,41 @@ describe('ChartViewUseCase', () => {
       message: 'host policy denied',
     });
   });
+
+  it('moves replay cursor with exact identity and reports actual timestamp', async () => {
+    const live = chart({
+      execute: vi.fn(async () => ({
+        success: true,
+        data: { mode: 'replay', barIndex: 8, actualTimestamp: 1_700_000_001_000 },
+      })),
+    });
+    const result = await new ChartViewUseCase(live).goToTimestamp(1_700_000_000_000);
+
+    expect(result).toMatchObject({
+      identity,
+      targetTimestamp: 1_700_000_000_000,
+      actualTimestamp: 1_700_000_001_000,
+      mode: 'replay',
+    });
+    expect(live.execute).toHaveBeenCalledWith(
+      { action: 'goToTimestamp', timestamp: 1_700_000_000_000 },
+      { expectedIdentity: identity },
+    );
+  });
+
+  it('reports viewport mode and unknown actual timestamp when host omits data', async () => {
+    const live = chart({ execute: vi.fn(async () => ({ success: true })) });
+    const result = await new ChartViewUseCase(live).goToTimestamp(1_700_000_000_000);
+
+    expect(result).toMatchObject({ mode: 'viewport', actualTimestamp: null });
+  });
+
+  it('rejects non-finite timestamp before chart access', async () => {
+    const live = chart();
+
+    await expect(new ChartViewUseCase(live).goToTimestamp(Number.POSITIVE_INFINITY))
+      .rejects.toMatchObject({ code: 'INVALID_ARGUMENT' });
+    expect(live.getIdentity).not.toHaveBeenCalled();
+    expect(live.execute).not.toHaveBeenCalled();
+  });
 });

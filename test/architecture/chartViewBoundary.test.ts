@@ -13,5 +13,9 @@ describe('chart view hexagonal boundary', () => {
     expect(source).toBe(
       "export { registerSetZoom } from '../adapters/inbound/mcp/tools/chartView.js';",
     );
+    const timestampSource = readFileSync('src/tools/go_to_timestamp.ts', 'utf8').trim();
+    expect(timestampSource).toBe(
+      "export { registerGoToTimestamp } from '../adapters/inbound/mcp/tools/chartView.js';",
+    );
   });
 });

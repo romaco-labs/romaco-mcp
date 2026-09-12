@@ -373,6 +373,16 @@ export const resetViewDataSchema = z.object({
   zoomLevel: z.number().finite().nullable(),
 }).strict();
 
+export const goToTimestampDataSchema = z.object({
+  chartId: z.string().min(1),
+  symbol: z.string().min(1),
+  timeframe: timeframeSchema,
+  datasetId: z.string().min(1),
+  targetTimestamp: z.number().finite(),
+  actualTimestamp: z.number().finite().nullable(),
+  mode: z.enum(['viewport', 'replay']),
+}).strict();
+
 export const annotateDataSchema = z.object({
   analysisId: z.string().min(1),
   datasetId: z.string().min(1),

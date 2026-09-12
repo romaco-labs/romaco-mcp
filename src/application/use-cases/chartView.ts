@@ -26,10 +26,30 @@ export interface ResetChartViewResult {
   zoomLevel: number | null;
 }
 
+export interface GoToTimestampResult {
+  identity: ChartIdentityV2;
+  targetTimestamp: number;
+  actualTimestamp: number | null;
+  mode: 'viewport' | 'replay';
+  hostData: unknown;
+}
+
 function zoomLevel(data: unknown): number | null {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
   const value = (data as Record<string, unknown>).zoomLevel;
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function actualTimestamp(data: unknown): number | null {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return null;
+  const record = data as Record<string, unknown>;
+  const value = record.actualTimestamp ?? record.timestamp;
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function timestampMode(data: unknown): 'viewport' | 'replay' {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'viewport';
+  return (data as Record<string, unknown>).mode === 'replay' ? 'replay' : 'viewport';
 }
 
 function chartError(error: unknown): ApplicationError {
@@ -88,6 +108,27 @@ export class ChartViewUseCase {
     const identity = await this.requireIdentity();
     const result = await this.execute({ action: 'resetView' }, identity, 'Chart rejected view reset.');
     return { identity, reset: true, zoomLevel: zoomLevel(result.data) };
+  }
+
+  async goToTimestamp(timestamp: number): Promise<GoToTimestampResult> {
+    if (!Number.isFinite(timestamp)) {
+      throw new ApplicationError('INVALID_ARGUMENT', 'Target timestamp must be finite.', {
+        recovery: { action: 'change_input', instruction: 'Provide a finite timestamp in milliseconds.' },
+      });
+    }
+    const identity = await this.requireIdentity();
+    const result = await this.execute(
+      { action: 'goToTimestamp', timestamp },
+      identity,
+      'Chart rejected timestamp navigation.',
+    );
+    return {
+      identity,
+      targetTimestamp: timestamp,
+      actualTimestamp: actualTimestamp(result.data),
+      mode: timestampMode(result.data),
+      hostData: result.data,
+    };
   }
 
   private async requireIdentity(): Promise<ChartIdentityV2> {

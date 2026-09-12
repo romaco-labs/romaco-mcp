@@ -3,7 +3,11 @@ import { z } from 'zod';
 import type { ChartViewUseCase } from '../../../../application/use-cases/chartView.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
-import { resetViewDataSchema, setZoomDataSchema } from '../outputSchemas.js';
+import {
+  goToTimestampDataSchema,
+  resetViewDataSchema,
+  setZoomDataSchema,
+} from '../outputSchemas.js';
 
 export function registerSetZoom(
   server: McpServer,
@@ -73,6 +77,48 @@ export function registerSetZoom(
           zoomLevel: result.zoomLevel,
         },
         summary: 'View reset to auto-fit',
+        context: {
+          chartId: result.identity.chartId,
+          symbol: result.identity.symbol,
+          timeframe: result.identity.timeframe,
+          datasetId: result.identity.datasetId,
+        },
+      };
+    },
+    options,
+  );
+}
+
+export function registerGoToTimestamp(
+  server: McpServer,
+  useCase: ChartViewUseCase,
+  options: RegisterContractToolOptions = {},
+): void {
+  registerCatalogContractTool(
+    server,
+    'romaco_go_to_timestamp',
+    {
+      description:
+        'Move the chart viewport (or replay cursor if in replay mode) to a specific timestamp. ' +
+        'Use this to revisit historical setups or scrub through past patterns. Timestamp is in milliseconds.',
+      inputSchema: z.object({
+        timestamp: z.number().finite().describe('Target timestamp in milliseconds.'),
+      }),
+      dataSchema: goToTimestampDataSchema,
+    },
+    async ({ timestamp }) => {
+      const result = await useCase.goToTimestamp(timestamp);
+      return {
+        data: {
+          chartId: result.identity.chartId,
+          symbol: result.identity.symbol,
+          timeframe: result.identity.timeframe,
+          datasetId: result.identity.datasetId,
+          targetTimestamp: result.targetTimestamp,
+          actualTimestamp: result.actualTimestamp,
+          mode: result.mode,
+        },
+        summary: `Chart moved to timestamp ${timestamp} (${JSON.stringify(result.hostData)})`,
         context: {
           chartId: result.identity.chartId,
           symbol: result.identity.symbol,

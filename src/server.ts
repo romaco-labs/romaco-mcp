@@ -25,7 +25,7 @@ import { registerCalculatePositionSize } from './tools/calculate_position_size.j
 import { registerListTemplates } from './tools/list_templates.js';
 import { registerListPanes } from './tools/list_panes.js';
 import { registerGetIndicatorValues } from './tools/get_indicator_values.js';
-import { registerGoToTimestamp } from './tools/go_to_timestamp.js';
+import { registerGoToTimestamp } from './adapters/inbound/mcp/tools/chartView.js';
 import { createProductionRuntime, type ApplicationRuntime } from './bootstrap/runtime.js';
 import { decorateServerWithToolCatalog } from './adapters/inbound/mcp/catalogDecorator.js';
 import type { ToolTelemetrySink } from './adapters/inbound/mcp/telemetry.js';
@@ -86,7 +86,7 @@ export function createServer(
   // Living Annotations — Phase 0 unlock
   registerListPanes(server, runtime.chart, contractOptions);
   registerGetIndicatorValues(server, runtime.chart, contractOptions);
-  registerGoToTimestamp(server, runtime.chart);
+  registerGoToTimestamp(server, runtime.chartView, contractOptions);
 
   // Headless data + analysis tools (no browser required)
   registerListTemplates(server);

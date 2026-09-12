@@ -8,7 +8,10 @@ import { registerListPanes } from '../../../src/adapters/inbound/mcp/tools/listP
 import { registerCaptureSnapshot } from '../../../src/adapters/inbound/mcp/tools/captureSnapshot.js';
 import { registerAddIndicator } from '../../../src/adapters/inbound/mcp/tools/addIndicator.js';
 import { registerGetIndicatorValues } from '../../../src/adapters/inbound/mcp/tools/getIndicatorValues.js';
-import { registerSetZoom } from '../../../src/adapters/inbound/mcp/tools/chartView.js';
+import {
+  registerGoToTimestamp,
+  registerSetZoom,
+} from '../../../src/adapters/inbound/mcp/tools/chartView.js';
 import type { AnnotateThesisUseCase } from '../../../src/application/use-cases/annotateThesis.js';
 import type { ChartPort } from '../../../src/application/ports/chart.js';
 import { createAnalysisId } from '../../../src/domain/analysis/model.js';
@@ -55,6 +58,12 @@ function chart(): ChartPort {
       }
       if (command.action === 'zoomIn') return { success: true, data: { zoomLevel: 2.5 } };
       if (command.action === 'resetView') return { success: true, data: { zoomLevel: 1 } };
+      if (command.action === 'goToTimestamp') {
+        return {
+          success: true,
+          data: { mode: 'replay', barIndex: 7, actualTimestamp: command.timestamp + 1_000 },
+        };
+      }
       return { success: true };
     },
     replaceDrawingGroup: async () => ({ success: true }),
@@ -102,6 +111,7 @@ describe('live hex MCP output contracts', () => {
     });
     registerGetIndicatorValues(server, chartPort);
     registerSetZoom(server, new ChartViewUseCase(chartPort));
+    registerGoToTimestamp(server, new ChartViewUseCase(chartPort));
     registerAnnotate(server, {
       execute: async () => ({
         artifact,
@@ -251,6 +261,26 @@ describe('live hex MCP output contracts', () => {
         datasetId: 'dataset_aapl',
         reset: true,
         zoomLevel: 1,
+      },
+    });
+  });
+
+  it('returns requested and actual replay timestamps with exact identity', async () => {
+    const result = await client.callTool({
+      name: 'romaco_go_to_timestamp',
+      arguments: { timestamp: 1_700_000_000_000 },
+    });
+    expect(result.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('Chart moved to timestamp') }),
+    ]));
+    expect(result.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        chartId: 'chart_aapl',
+        datasetId: 'dataset_aapl',
+        targetTimestamp: 1_700_000_000_000,
+        actualTimestamp: 1_700_000_001_000,
+        mode: 'replay',
       },
     });
   });

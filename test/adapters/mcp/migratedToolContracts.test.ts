@@ -211,6 +211,7 @@ describe('hex-migrated MCP output contracts', () => {
       'romaco_draw_pattern',
       'romaco_set_zoom',
       'romaco_reset_view',
+      'romaco_go_to_timestamp',
     ]) {
       expect(tools.tools.find((tool) => tool.name === name)?.outputSchema).toMatchObject({
         type: 'object',
