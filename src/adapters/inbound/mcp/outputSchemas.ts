@@ -269,6 +269,50 @@ export const chartContextDataSchema = z.object({
   context: compressedChartContextSchema,
 }).strict();
 
+const visibleCandleSchema = z.object({
+  timestamp: z.number().finite(),
+  open: z.number().finite(),
+  high: z.number().finite(),
+  low: z.number().finite(),
+  close: z.number().finite(),
+  volume: z.number().finite().nonnegative(),
+}).strict();
+
+const compressedVisibleCandlesSchema = z.object({
+  count: z.number().int().nonnegative(),
+  first_ts: z.number().finite().nullable(),
+  last_ts: z.number().finite().nullable(),
+  first_candle: visibleCandleSchema.nullable(),
+  last_candle: visibleCandleSchema.nullable(),
+  ohlc_range: z.object({
+    minLow: z.number().finite(),
+    maxHigh: z.number().finite(),
+    openFirst: z.number().finite(),
+    closeLast: z.number().finite(),
+  }).strict().nullable(),
+  volume: z.object({
+    sum: z.number().finite().nonnegative(),
+    avg: z.number().finite().nonnegative(),
+    max: z.number().finite().nonnegative(),
+  }).strict().nullable(),
+  returns: z.object({
+    pctChange: z.number().finite(),
+    atrApprox: z.number().finite().nonnegative(),
+  }).strict().nullable(),
+}).strict();
+
+export const getVisibleCandlesDataSchema = z.object({
+  format: z.enum(['concise', 'full']),
+  chartId: z.string().min(1),
+  identity: z.object({
+    chartId: z.string().min(1),
+    symbol: z.string().optional(),
+    timeframe: timeframeSchema.optional(),
+    datasetId: z.string().optional(),
+  }).strict(),
+  candles: z.union([compressedVisibleCandlesSchema, z.array(visibleCandleSchema)]),
+}).strict();
+
 export const listPanesDataSchema = z.object({
   chartId: z.string().min(1),
   panes: z.array(z.record(z.unknown())),

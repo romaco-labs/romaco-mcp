@@ -49,10 +49,15 @@ describe('gated tools — default (no ack) output stays under budget', () => {
   });
 
   it('romaco_get_visible_candles: successful default payload stays <2KB', async () => {
+    vi.spyOn(bridge, 'chartId', 'get').mockReturnValue('default');
     vi.spyOn(bridge, 'getContext').mockResolvedValue({ visibleCandles });
     const res = await h.callTool('romaco_get_visible_candles', {});
     expect(res.isError).toBe(false);
     expect(Buffer.byteLength(res.text, 'utf8')).toBeLessThan(SIZE_BUDGET_BYTES);
+    expect(res.raw.structuredContent).toMatchObject({
+      status: 'ok',
+      data: { format: 'concise', chartId: 'default', candles: { count: 500 } },
+    });
   });
 
   it('romaco_get_indicator_values: successful default payload stays <2KB', async () => {

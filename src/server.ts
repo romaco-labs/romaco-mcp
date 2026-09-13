@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerGetChartContext } from './tools/get_chart_context.js';
-import { registerGetVisibleCandles } from './tools/get_visible_candles.js';
+import { registerGetVisibleCandles } from './adapters/inbound/mcp/tools/getVisibleCandles.js';
 import { registerAddIndicator } from './tools/add_indicator.js';
 import { registerAddDrawing } from './adapters/inbound/mcp/tools/addDrawing.js';
 import { registerSetZoom } from './adapters/inbound/mcp/tools/chartView.js';
@@ -61,7 +61,7 @@ export function createServer(
 
   // Browser-bridge tools (require <McpBridge /> in user's app)
   registerGetChartContext(server, runtime.chart, contractOptions);
-  registerGetVisibleCandles(server);
+  registerGetVisibleCandles(server, runtime.getVisibleCandles, contractOptions);
   registerAddIndicator(server, runtime.chart, runtime.journal, contractOptions);
   registerAddDrawing(server, runtime.addDrawing, contractOptions);
   registerSetZoom(server, runtime.chartView, contractOptions); // also registers romaco_reset_view

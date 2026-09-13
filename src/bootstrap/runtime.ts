@@ -26,6 +26,7 @@ import { ClearAlertsUseCase } from '../application/use-cases/clearAlerts.js';
 import { SerializedActiveSessionActivation } from '../application/use-cases/serializedActiveSessionActivation.js';
 import { DrawPatternUseCase } from '../application/use-cases/drawPattern.js';
 import { ChartViewUseCase } from '../application/use-cases/chartView.js';
+import { GetVisibleCandlesUseCase } from '../application/use-cases/getVisibleCandles.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -38,6 +39,7 @@ export interface ApplicationRuntime {
   annotateThesis: AnnotateThesisUseCase;
   drawPattern: DrawPatternUseCase;
   chartView: ChartViewUseCase;
+  getVisibleCandles: GetVisibleCandlesUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
   journal: ChartDesiredStatePort;
@@ -105,5 +107,6 @@ export function createProductionRuntime(): ApplicationRuntime {
     ),
     drawPattern: new DrawPatternUseCase(activeDatasetSource, chart, journal),
     chartView: new ChartViewUseCase(chart),
+    getVisibleCandles: new GetVisibleCandlesUseCase(chart),
   };
 }

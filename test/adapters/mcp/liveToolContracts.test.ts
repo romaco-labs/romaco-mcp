@@ -6,6 +6,7 @@ import { registerAnnotate } from '../../../src/adapters/inbound/mcp/tools/annota
 import { registerGetChartContext } from '../../../src/adapters/inbound/mcp/tools/getChartContext.js';
 import { registerListPanes } from '../../../src/adapters/inbound/mcp/tools/listPanes.js';
 import { registerCaptureSnapshot } from '../../../src/adapters/inbound/mcp/tools/captureSnapshot.js';
+import { registerGetVisibleCandles } from '../../../src/adapters/inbound/mcp/tools/getVisibleCandles.js';
 import { registerAddIndicator } from '../../../src/adapters/inbound/mcp/tools/addIndicator.js';
 import { registerGetIndicatorValues } from '../../../src/adapters/inbound/mcp/tools/getIndicatorValues.js';
 import {
@@ -19,6 +20,7 @@ import { createChartId } from '../../../src/domain/chart/model.js';
 import { createDatasetId } from '../../../src/domain/dataset/model.js';
 import { InMemoryApprovalStore } from '../../../src/adapters/outbound/security/InMemoryApprovalStore.js';
 import { ChartViewUseCase } from '../../../src/application/use-cases/chartView.js';
+import { GetVisibleCandlesUseCase } from '../../../src/application/use-cases/getVisibleCandles.js';
 
 const identity = {
   chartId: createChartId('chart_aapl'),
@@ -33,6 +35,10 @@ function chart(): ChartPort {
     getIdentity: async () => identity,
     getContext: async () => ({
       identity,
+      visibleCandles: [
+        { timestamp: 1_700_000_000, open: 100, high: 102, low: 99, close: 101, volume: 1_000 },
+        { timestamp: 1_700_003_600, open: 101, high: 104, low: 100, close: 103, volume: 1_200 },
+      ],
       raw: {
         symbol: 'AAPL',
         resolution: '1d',
@@ -105,6 +111,7 @@ describe('live hex MCP output contracts', () => {
     registerGetChartContext(server, chartPort);
     registerListPanes(server, chartPort);
     registerCaptureSnapshot(server, chartPort);
+    registerGetVisibleCandles(server, new GetVisibleCandlesUseCase(chartPort));
     registerAddIndicator(server, chartPort, {
       recordIndicator: () => {},
       replaceDrawingGroup: () => {},
@@ -173,6 +180,38 @@ describe('live hex MCP output contracts', () => {
     expect(result.structuredContent).toMatchObject({
       status: 'ok',
       data: { chartId: 'chart_aapl', panes: [{ id: 'main', alias: 'main' }] },
+    });
+  });
+
+  it('returns concise visible-candle summary and explicitly gated raw candles', async () => {
+    const concise = await client.callTool({
+      name: 'romaco_get_visible_candles',
+      arguments: {},
+    });
+    expect(concise.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        format: 'concise',
+        chartId: 'chart_aapl',
+        identity: { datasetId: 'dataset_aapl' },
+        candles: { count: 2, first_ts: 1_700_000_000, last_ts: 1_700_003_600 },
+      },
+    });
+
+    const full = await client.callTool({
+      name: 'romaco_get_visible_candles',
+      arguments: { acknowledgeHighTokenCost: true },
+    });
+    expect(full.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        format: 'full',
+        chartId: 'chart_aapl',
+        candles: [
+          { timestamp: 1_700_000_000, close: 101 },
+          { timestamp: 1_700_003_600, close: 103 },
+        ],
+      },
     });
   });
 
@@ -328,6 +367,7 @@ describe('live hex MCP output contracts', () => {
     const tools = await client.listTools();
     for (const name of [
       'romaco_get_chart_context',
+      'romaco_get_visible_candles',
       'romaco_list_panes',
       'romaco_capture_snapshot',
       'romaco_add_indicator',

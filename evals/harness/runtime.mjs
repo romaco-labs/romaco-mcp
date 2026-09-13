@@ -7,6 +7,7 @@ import { AnalyzeBatchUseCase } from '../../dist/application/use-cases/analyzeBat
 import { AddDrawingUseCase } from '../../dist/application/use-cases/addDrawing.js';
 import { DrawPatternUseCase } from '../../dist/application/use-cases/drawPattern.js';
 import { ChartViewUseCase } from '../../dist/application/use-cases/chartView.js';
+import { GetVisibleCandlesUseCase } from '../../dist/application/use-cases/getVisibleCandles.js';
 import { ClearAgentDrawingsUseCase } from '../../dist/application/use-cases/clearAgentDrawings.js';
 import { OpenPaperPositionUseCase } from '../../dist/application/use-cases/openPaperPosition.js';
 import { ReconcileChartStateUseCase } from '../../dist/application/use-cases/reconcileChartState.js';
@@ -282,6 +283,7 @@ export function createEvalRuntime({ marketData, chart }) {
   const addDrawing = new AddDrawingUseCase(chart, new LegacyDrawingTemplateCatalog(), journal);
   const drawPattern = new DrawPatternUseCase({ read: () => projection.active }, chart, journal);
   const chartView = new ChartViewUseCase(chart);
+  const getVisibleCandles = new GetVisibleCandlesUseCase(chart);
   const clearAgentDrawings = new ClearAgentDrawingsUseCase(chart, journal);
   const openPaperPosition = new OpenPaperPositionUseCase(
     chart,
@@ -314,6 +316,7 @@ export function createEvalRuntime({ marketData, chart }) {
       addDrawing,
       drawPattern,
       chartView,
+      getVisibleCandles,
       clearAgentDrawings,
       openPaperPosition,
       reconcileChart,
