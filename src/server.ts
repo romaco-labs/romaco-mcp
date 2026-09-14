@@ -22,7 +22,7 @@ import { registerFindLevels } from './tools/find_levels.js';
 import { registerDetectPatterns } from './tools/detect_patterns.js';
 import { registerSetupChart } from './tools/setup_chart.js';
 import { registerCalculatePositionSize } from './tools/calculate_position_size.js';
-import { registerListTemplates } from './tools/list_templates.js';
+import { registerListTemplates } from './adapters/inbound/mcp/tools/listDrawingTemplates.js';
 import { registerListPanes } from './tools/list_panes.js';
 import { registerGetIndicatorValues } from './tools/get_indicator_values.js';
 import { registerGoToTimestamp } from './adapters/inbound/mcp/tools/chartView.js';
@@ -89,7 +89,7 @@ export function createServer(
   registerGoToTimestamp(server, runtime.chartView, contractOptions);
 
   // Headless data + analysis tools (no browser required)
-  registerListTemplates(server);
+  registerListTemplates(server, runtime.listDrawingTemplates, contractOptions);
   registerSetupChart(
     server,
     runtime.setupChart,

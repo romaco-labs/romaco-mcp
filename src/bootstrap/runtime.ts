@@ -27,6 +27,7 @@ import { SerializedActiveSessionActivation } from '../application/use-cases/seri
 import { DrawPatternUseCase } from '../application/use-cases/drawPattern.js';
 import { ChartViewUseCase } from '../application/use-cases/chartView.js';
 import { GetVisibleCandlesUseCase } from '../application/use-cases/getVisibleCandles.js';
+import { ListDrawingTemplatesUseCase } from '../application/use-cases/listDrawingTemplates.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -40,6 +41,7 @@ export interface ApplicationRuntime {
   drawPattern: DrawPatternUseCase;
   chartView: ChartViewUseCase;
   getVisibleCandles: GetVisibleCandlesUseCase;
+  listDrawingTemplates: ListDrawingTemplatesUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
   journal: ChartDesiredStatePort;
@@ -108,5 +110,6 @@ export function createProductionRuntime(): ApplicationRuntime {
     drawPattern: new DrawPatternUseCase(activeDatasetSource, chart, journal),
     chartView: new ChartViewUseCase(chart),
     getVisibleCandles: new GetVisibleCandlesUseCase(chart),
+    listDrawingTemplates: new ListDrawingTemplatesUseCase(drawingTemplates),
   };
 }

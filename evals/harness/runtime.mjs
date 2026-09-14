@@ -8,6 +8,7 @@ import { AddDrawingUseCase } from '../../dist/application/use-cases/addDrawing.j
 import { DrawPatternUseCase } from '../../dist/application/use-cases/drawPattern.js';
 import { ChartViewUseCase } from '../../dist/application/use-cases/chartView.js';
 import { GetVisibleCandlesUseCase } from '../../dist/application/use-cases/getVisibleCandles.js';
+import { ListDrawingTemplatesUseCase } from '../../dist/application/use-cases/listDrawingTemplates.js';
 import { ClearAgentDrawingsUseCase } from '../../dist/application/use-cases/clearAgentDrawings.js';
 import { OpenPaperPositionUseCase } from '../../dist/application/use-cases/openPaperPosition.js';
 import { ReconcileChartStateUseCase } from '../../dist/application/use-cases/reconcileChartState.js';
@@ -280,7 +281,9 @@ export function createEvalRuntime({ marketData, chart }) {
   );
   const setupChart = new SetupChartUseCase(loadDataset, chart, presets, journal);
   const annotateThesis = new AnnotateThesisUseCase(resolveThesis, datasets, chart, journal);
-  const addDrawing = new AddDrawingUseCase(chart, new LegacyDrawingTemplateCatalog(), journal);
+  const drawingTemplates = new LegacyDrawingTemplateCatalog();
+  const addDrawing = new AddDrawingUseCase(chart, drawingTemplates, journal);
+  const listDrawingTemplates = new ListDrawingTemplatesUseCase(drawingTemplates);
   const drawPattern = new DrawPatternUseCase({ read: () => projection.active }, chart, journal);
   const chartView = new ChartViewUseCase(chart);
   const getVisibleCandles = new GetVisibleCandlesUseCase(chart);
@@ -317,6 +320,7 @@ export function createEvalRuntime({ marketData, chart }) {
       drawPattern,
       chartView,
       getVisibleCandles,
+      listDrawingTemplates,
       clearAgentDrawings,
       openPaperPosition,
       reconcileChart,

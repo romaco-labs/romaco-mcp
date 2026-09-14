@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { PATTERN_KINDS } from '../../../compression/types.js';
+import { DRAWING_TEMPLATE_CATALOG_VERSION } from '../../../application/use-cases/listDrawingTemplates.js';
 
 export const TIMEFRAMES = [
   '1m', '2m', '5m', '15m', '30m',
@@ -311,6 +312,17 @@ export const getVisibleCandlesDataSchema = z.object({
     datasetId: z.string().optional(),
   }).strict(),
   candles: z.union([compressedVisibleCandlesSchema, z.array(visibleCandleSchema)]),
+}).strict();
+
+export const listDrawingTemplatesDataSchema = z.object({
+  count: z.number().int().nonnegative(),
+  catalogVersion: z.literal(DRAWING_TEMPLATE_CATALOG_VERSION),
+  templates: z.array(z.object({
+    name: z.string().min(1),
+    category: z.string().min(1),
+    points: z.number().int().positive().nullable(),
+    description: z.string().min(1),
+  }).strict()),
 }).strict();
 
 export const listPanesDataSchema = z.object({

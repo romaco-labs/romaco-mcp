@@ -199,6 +199,24 @@ describe('hex-migrated MCP output contracts', () => {
     });
   });
 
+  it('returns one versioned drawing-template catalog while preserving legacy array text', async () => {
+    const response = await harness.callTool('romaco_list_templates');
+    const legacy = JSON.parse(response.text);
+    const structured = response.raw.structuredContent as any;
+
+    expect(response.isError).toBe(false);
+    expect(Array.isArray(legacy)).toBe(true);
+    expect(structured).toMatchObject({
+      status: 'ok',
+      data: {
+        count: legacy.length,
+        catalogVersion: 'drawing-templates-v1',
+        templates: legacy,
+      },
+    });
+    expect(new Set(legacy.map((template: any) => template.name)).size).toBe(legacy.length);
+  });
+
   it('advertises outputSchema for every migrated tool covered here', async () => {
     const tools = await harness.client.listTools();
     for (const name of [
@@ -213,6 +231,7 @@ describe('hex-migrated MCP output contracts', () => {
       'romaco_reset_view',
       'romaco_go_to_timestamp',
       'romaco_get_visible_candles',
+      'romaco_list_templates',
     ]) {
       expect(tools.tools.find((tool) => tool.name === name)?.outputSchema).toMatchObject({
         type: 'object',
