@@ -13,7 +13,7 @@ import { registerCaptureSnapshot } from './tools/capture_snapshot.js';
 import { registerOpenPaperPosition } from './adapters/inbound/mcp/tools/openPaperPosition.js';
 import { registerClearDrawings } from './adapters/inbound/mcp/tools/clearDrawings.js';
 import { registerLoadCandles } from './tools/load_candles.js';
-import { registerAnalyzeMarket } from './tools/analyze_market.js';
+import { registerAnalyzeMarket } from './adapters/inbound/mcp/tools/analyzeMarket.js';
 import { registerThesis } from './tools/thesis.js';
 import { registerThesisBatch } from './tools/thesis_batch.js';
 import { registerAnnotate } from './adapters/inbound/mcp/tools/annotateThesis.js';
@@ -98,7 +98,7 @@ export function createServer(
     contractOptions,
   );
   registerLoadCandles(server, runtime.loadDataset, contractOptions);
-  registerAnalyzeMarket(server);
+  registerAnalyzeMarket(server, runtime.analyzeMarket, contractOptions);
   registerThesis(server, runtime.resolveThesis, {
     ...contractOptions,
     warnRemoteEgressDisabled,

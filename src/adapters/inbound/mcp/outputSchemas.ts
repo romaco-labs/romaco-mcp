@@ -133,6 +133,14 @@ export const marketSummarySchema = z.object({
   patterns: z.array(patternSchema),
 }).strict();
 
+export const analyzeMarketDataSchema = z.object({
+  analysisId: z.string().min(1),
+  datasetId: z.string().min(1),
+  engine: z.literal('local'),
+  degradedFrom: z.literal('gateway').nullable(),
+  summary: marketSummarySchema,
+}).strict();
+
 export const datasetDescriptorSchema = z.object({
   datasetId: z.string().min(1),
   symbol: z.string().min(1),

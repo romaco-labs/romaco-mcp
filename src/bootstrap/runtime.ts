@@ -28,6 +28,7 @@ import { DrawPatternUseCase } from '../application/use-cases/drawPattern.js';
 import { ChartViewUseCase } from '../application/use-cases/chartView.js';
 import { GetVisibleCandlesUseCase } from '../application/use-cases/getVisibleCandles.js';
 import { ListDrawingTemplatesUseCase } from '../application/use-cases/listDrawingTemplates.js';
+import { AnalyzeMarketUseCase } from '../application/use-cases/analyzeMarket.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -42,6 +43,7 @@ export interface ApplicationRuntime {
   chartView: ChartViewUseCase;
   getVisibleCandles: GetVisibleCandlesUseCase;
   listDrawingTemplates: ListDrawingTemplatesUseCase;
+  analyzeMarket: AnalyzeMarketUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
   journal: ChartDesiredStatePort;
@@ -111,5 +113,6 @@ export function createProductionRuntime(): ApplicationRuntime {
     chartView: new ChartViewUseCase(chart),
     getVisibleCandles: new GetVisibleCandlesUseCase(chart),
     listDrawingTemplates: new ListDrawingTemplatesUseCase(drawingTemplates),
+    analyzeMarket: new AnalyzeMarketUseCase(resolveThesis, datasets),
   };
 }
