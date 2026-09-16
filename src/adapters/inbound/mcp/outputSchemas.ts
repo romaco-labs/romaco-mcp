@@ -209,6 +209,15 @@ export const datasetDescriptorSchema = z.object({
   provenance: datasetProvenanceSchema.nullable(),
 }).strict();
 
+export const analyzeMarketDataSchema = z.object({
+  analysisId: z.string().min(1),
+  datasetId: z.string().min(1),
+  dataset: datasetDescriptorSchema,
+  engine: z.literal('local'),
+  degradedFrom: z.null(),
+  summary: marketSummarySchema,
+}).strict();
+
 export const positionSizeDataSchema = z.object({
   calculationId: z.string().min(1),
   side: z.enum(['long', 'short']),

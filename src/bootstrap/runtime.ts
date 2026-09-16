@@ -24,6 +24,7 @@ import { InMemoryPaperPositionIdempotencyStore } from '../adapters/outbound/pers
 import { ReconcileChartStateUseCase } from '../application/use-cases/reconcileChartState.js';
 import { ClearAlertsUseCase } from '../application/use-cases/clearAlerts.js';
 import { SerializedActiveSessionActivation } from '../application/use-cases/serializedActiveSessionActivation.js';
+import { AnalyzeMarketUseCase } from '../application/use-cases/analyzeMarket.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -33,6 +34,7 @@ export interface ApplicationRuntime {
   setupChart: SetupChartUseCase;
   presetNames: readonly string[];
   resolveThesis: ResolveThesisArtifactUseCase;
+  analyzeMarket: AnalyzeMarketUseCase;
   annotateThesis: AnnotateThesisUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
@@ -80,6 +82,7 @@ export function createProductionRuntime(): ApplicationRuntime {
     setupChart: new SetupChartUseCase(loadDataset, chart, presets, journal),
     presetNames: presets.names(),
     resolveThesis,
+    analyzeMarket: new AnalyzeMarketUseCase(resolveThesis, datasets),
     approvals,
     journal,
     addDrawing: new AddDrawingUseCase(chart, drawingTemplates, journal),

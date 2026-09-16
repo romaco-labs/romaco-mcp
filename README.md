@@ -60,7 +60,7 @@ That's it. The MCP server fetches yfinance data (with disk cache + cookie/crumb 
 
 ### Live chart control (optional)
 
-To let Claude drive a real chart — drawings, indicators, alerts visible in your browser — mount `<McpBridge />` next to your `TradingTerminal`:
+Use [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md) to choose the browser host. Charts 1.0.3–1.0.4 supports the loopback compatibility bridge and does not accept the `security` prop. Use the paired example below only once your Charts build exposes that prop and a compatible bridge protocol. Headless analysis works with either version.
 
 ```tsx
 import { TradingTerminal, McpBridge, type TradingTerminalRef } from 'romaco-charts/react';
@@ -184,6 +184,8 @@ Any client that supports stdio MCP servers works. Point it at `npx @romaco/mcp`.
 
 ### Headless analysis (no browser needed)
 
+For concurrent workflows, load each dataset with `activate: false`, then pass the returned `datasetId` to `romaco_analyze_market`. The structured result includes the dataset descriptor and provenance. Calls without an ID keep using the active dataset. This contract is available in the development branch and requires a release that advertises it in `tools/list`.
+
 ```
 Load 500 candles of AAPL 1h from yfinance, then analyze the market.
 ```
@@ -279,7 +281,7 @@ current `evidence-conformance` checks structured tool evidence, not model prose.
 | `ROMACO_MCP_ALLOWED_ORIGINS` | _(localhost + `https://romaco.io`)_ | Comma-separated exact HTTP(S) origins for `<McpBridge />` pages on other domains |
 | `ROMACO_MCP_TELEMETRY` | _(off)_ | Set exactly `jsonl` for redacted local tool telemetry on stderr. Never sends telemetry over network. |
 
-**Bridge security**: paired v2 mutually authenticates server and browser with
+**Bridge security**: with a compatible Charts host, paired v2 mutually authenticates server and browser with
 HMAC-SHA-256 before chart traffic. Token never crosses WebSocket. Generate one
 once, configure MCP process, inject same value into `<McpBridge />` at runtime:
 

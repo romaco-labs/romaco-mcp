@@ -19,7 +19,8 @@ export function registerLoadDataset(
     'romaco_load_candles',
     {
       description:
-        'Load and activate an identified OHLCV dataset. Subsequent analysis tools use this dataset. ' +
+        'Load an identified OHLCV dataset. The default activates it for legacy workflows. ' +
+        'Set activate=false to load a separate dataset and analyze it by ID without changing the active session. ' +
         'Returns datasetId for explicit workflow correlation. Failed loads preserve previous active state.',
       inputSchema: z.object({
         source: z.enum(SOURCES).describe(
@@ -28,6 +29,7 @@ export function registerLoadDataset(
         symbol: z.string().min(1).describe('Ticker symbol or raw dataset label.'),
         timeframe: z.enum(TIMEFRAMES).describe('Canonical candle interval.'),
         lookback: z.number().min(10).max(5000).optional(),
+        activate: z.boolean().optional(),
         rawCandles: z.array(z.object({
           timestamp: z.number(),
           open: z.number(),
@@ -39,15 +41,16 @@ export function registerLoadDataset(
       }),
       dataSchema: loadDatasetDataSchema,
     },
-    async ({ source, symbol, timeframe, lookback, rawCandles }) => {
+    async ({ source, symbol, timeframe, lookback, rawCandles, activate = true }) => {
       try {
-        const dataset = await useCase.execute({
+        const request = {
           source: source as MarketDataSource,
           symbol,
           timeframe: timeframe as Timeframe,
           lookback,
           rawCandles,
-        });
+        };
+        const dataset = activate ? await useCase.execute(request) : await useCase.loadDetached(request);
         const first = dataset.candles[0];
         const last = dataset.candles[dataset.candles.length - 1];
         const summary = dataset.candles.length === 0

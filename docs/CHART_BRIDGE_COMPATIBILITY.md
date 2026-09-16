@@ -96,6 +96,17 @@ approval, MCP sends one `removeAlert` action per approved ID with
 drift fails before writes; partial apply reports successful and failed IDs and
 requires fresh preview/approval for remaining alerts.
 
+## Published client matrix
+
+| Charts version | Headless MCP | Live chart | Pairing |
+| --- | --- | --- | --- |
+| No Charts installed | Supported | Requires a host | Not applicable |
+| 1.0.2 or earlier | Supported | Legacy host reads only | Protocol v1 |
+| 1.0.3–1.0.4 | Supported | Local compatibility bridge with chart identity | Protocol v1. No `security` prop |
+| Charts V2 candidate | Supported | Verify against the exact candidate tarballs before adopting | Candidate exposes protocol v2 and `security` |
+
+Use an authenticated paired host for production integrations. Until an exact paired combination is verified for your application, use headless analysis for production and reserve the loopback compatibility bridge for local evaluation.
+
 ## Compatibility behavior
 
 | Capability | Host requirement | Older host behavior |
@@ -106,9 +117,6 @@ requires fresh preview/approval for remaining alerts.
 | `romaco_annotate`, atomic pattern drawing | `replaceAgentDrawingGroup` + stable IDs | fails closed |
 | Approved Romaco drawing clear | empty `replaceAgentDrawingGroup` + identity policy | fails closed; never global clear |
 | Approved paper position | paper action + host `actionPolicy` | fails closed; no real trading fallback |
-
-No package version is claimed here until the chart release containing the full
-atomic contract is published and consumer-tested.
 
 Successful legacy indicator hosts that omit `indicatorId` remain compatible:
 MCP journals the applied desired state and returns `status: partial` with
