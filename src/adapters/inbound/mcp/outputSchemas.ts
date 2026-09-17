@@ -67,10 +67,28 @@ export const detectPatternsDataSchema = z.object({
 }).strict();
 
 const levelDetailSchema = z.object({
-  price: z.number(),
-  touches: z.number(),
-  strength: z.number(),
-  last_touch_ts: z.number(),
+  price: z.number().finite(),
+  touches: z.number().int().nonnegative(),
+  strength: z.number().finite().min(0).max(1),
+  last_touch_ts: z.number().finite().nonnegative(),
+}).strict();
+
+const levelEvidenceSchema = z.object({
+  support: z.array(levelDetailSchema),
+  resistance: z.array(levelDetailSchema),
+}).strict();
+
+export const levelsSummarySchema = z.object({
+  support: z.array(z.number().finite()),
+  resistance: z.array(z.number().finite()),
+  poc: z.number().finite(),
+  vah: z.number().finite(),
+  val: z.number().finite(),
+  detail: levelEvidenceSchema.optional(),
+}).strict();
+
+export const detailedLevelsSummarySchema = levelsSummarySchema.extend({
+  detail: levelEvidenceSchema,
 }).strict();
 
 export const marketSummarySchema = z.object({
@@ -96,17 +114,7 @@ export const marketSummarySchema = z.object({
     magnitude_pct: z.number(),
     candle_count: z.number(),
   }).strict()),
-  levels: z.object({
-    support: z.array(z.number()),
-    resistance: z.array(z.number()),
-    poc: z.number(),
-    vah: z.number(),
-    val: z.number(),
-    detail: z.object({
-      support: z.array(levelDetailSchema),
-      resistance: z.array(levelDetailSchema),
-    }).strict().optional(),
-  }).strict(),
+  levels: levelsSummarySchema,
   momentum: z.object({
     rsi: z.number(),
     rsi_state: z.enum(['overbought', 'oversold', 'neutral']),
@@ -139,6 +147,12 @@ export const analyzeMarketDataSchema = z.object({
   engine: z.literal('local'),
   degradedFrom: z.literal('gateway').nullable(),
   summary: marketSummarySchema,
+}).strict();
+
+export const findLevelsDataSchema = z.object({
+  analysisId: z.string().min(1),
+  datasetId: z.string().min(1),
+  levels: detailedLevelsSummarySchema,
 }).strict();
 
 export const datasetDescriptorSchema = z.object({

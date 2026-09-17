@@ -18,7 +18,7 @@ import { registerThesis } from './tools/thesis.js';
 import { registerThesisBatch } from './tools/thesis_batch.js';
 import { registerAnnotate } from './adapters/inbound/mcp/tools/annotateThesis.js';
 import { registerDrawPattern } from './adapters/inbound/mcp/tools/drawPattern.js';
-import { registerFindLevels } from './tools/find_levels.js';
+import { registerFindLevels } from './adapters/inbound/mcp/tools/findLevels.js';
 import { registerDetectPatterns } from './tools/detect_patterns.js';
 import { registerSetupChart } from './tools/setup_chart.js';
 import { registerCalculatePositionSize } from './tools/calculate_position_size.js';
@@ -112,7 +112,7 @@ export function createServer(
     contractOptions,
   );
   registerDrawPattern(server, runtime.drawPattern, contractOptions);
-  registerFindLevels(server);
+  registerFindLevels(server, runtime.findLevels, contractOptions);
   registerDetectPatterns(server, runtime.resolveThesis, contractOptions);
   registerCalculatePositionSize(server, undefined, contractOptions);
 

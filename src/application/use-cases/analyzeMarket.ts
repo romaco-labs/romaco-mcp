@@ -2,11 +2,8 @@ import type { MarketSummary } from '../../compression/types.js';
 import type { AnalysisId, AnalysisRecord } from '../../domain/analysis/model.js';
 import type { DatasetId, Timeframe } from '../../domain/dataset/model.js';
 import { ApplicationError } from '../errors.js';
+import type { CurrentAnalysisArtifactPort } from '../ports/currentAnalysisArtifact.js';
 import type { DatasetRepository } from '../ports/datasetRepository.js';
-
-export interface CurrentAnalysisArtifactSource {
-  resolve(): Promise<AnalysisRecord>;
-}
 
 export interface AnalyzeMarketResult {
   analysisId: AnalysisId;
@@ -21,7 +18,7 @@ export interface AnalyzeMarketResult {
 /** Resolve one stable analysis artifact and its exact dataset provenance. */
 export class AnalyzeMarketUseCase {
   constructor(
-    private readonly analyses: CurrentAnalysisArtifactSource,
+    private readonly analyses: CurrentAnalysisArtifactPort,
     private readonly datasets: DatasetRepository,
   ) {}
 

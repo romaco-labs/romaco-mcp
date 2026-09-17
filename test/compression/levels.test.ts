@@ -78,6 +78,13 @@ describe('findLevels — withDetail enrichment', () => {
     }
   });
 
+  it('withDetail keeps explicit empty evidence for an empty dataset', () => {
+    expect(findLevels([], { withDetail: true }).detail).toEqual({
+      support: [],
+      resistance: [],
+    });
+  });
+
   it('withDetail does not change the level prices themselves', () => {
     const candles = doubleTopCandles();
     const plain = findLevels(candles);
