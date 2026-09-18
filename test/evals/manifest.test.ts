@@ -18,9 +18,9 @@ describe('agent eval manifest', () => {
         approval: 3,
         degraded: 2,
       },
-      runnable: 26,
-      planned: 4,
-      graderCount: 12,
+      runnable: 27,
+      planned: 3,
+      graderCount: 13,
       fixtureCount: 16,
     });
     expect(EXPECTED_EVAL_COUNTS.total).toBe(30);
@@ -51,6 +51,7 @@ describe('agent eval manifest', () => {
 
   it('rejects runnable tasks backed by planned graders', () => {
     const manifest = loadEvalManifest();
+    manifest.graders.find((grader) => grader.id === 'claims').status = 'planned';
     manifest.tasks[0] = { ...manifest.tasks[0], graderRefs: ['claims', 'budget'] };
     expect(() => validateEvalManifest(manifest)).toThrow(/references non-runnable grader: claims/);
   });

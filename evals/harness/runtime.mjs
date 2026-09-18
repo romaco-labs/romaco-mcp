@@ -4,10 +4,12 @@ import { InMemoryAnalysisRepository } from '../../dist/adapters/outbound/persist
 import { InMemoryDatasetRepository } from '../../dist/adapters/outbound/persistence/InMemoryDatasetRepository.js';
 import { AnnotateThesisUseCase } from '../../dist/application/use-cases/annotateThesis.js';
 import { AnalyzeBatchUseCase } from '../../dist/application/use-cases/analyzeBatch.js';
+import { AnalyzeMarketUseCase } from '../../dist/application/use-cases/analyzeMarket.js';
 import { AddDrawingUseCase } from '../../dist/application/use-cases/addDrawing.js';
 import { DrawPatternUseCase } from '../../dist/application/use-cases/drawPattern.js';
 import { ChartViewUseCase } from '../../dist/application/use-cases/chartView.js';
 import { GetVisibleCandlesUseCase } from '../../dist/application/use-cases/getVisibleCandles.js';
+import { FindLevelsUseCase } from '../../dist/application/use-cases/findLevels.js';
 import { ListDrawingTemplatesUseCase } from '../../dist/application/use-cases/listDrawingTemplates.js';
 import { ClearAgentDrawingsUseCase } from '../../dist/application/use-cases/clearAgentDrawings.js';
 import { OpenPaperPositionUseCase } from '../../dist/application/use-cases/openPaperPosition.js';
@@ -298,6 +300,8 @@ export function createEvalRuntime({ marketData, chart }) {
     resolveThesis,
     activation,
   );
+  const analyzeMarket = new AnalyzeMarketUseCase(resolveThesis, datasets);
+  const findLevels = new FindLevelsUseCase(resolveThesis, datasets);
   let approvalCounter = 0;
   const approvals = new InMemoryApprovalStore({
     now: () => 1_788_000_000_000,
@@ -316,6 +320,8 @@ export function createEvalRuntime({ marketData, chart }) {
       approvals,
       journal,
       analyzeBatch,
+      analyzeMarket,
+      findLevels,
       addDrawing,
       drawPattern,
       chartView,

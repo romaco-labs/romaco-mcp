@@ -17,8 +17,8 @@ describe('offline eval harness foundation', () => {
         selectedTasks: 30,
         executed: 0,
         failed: 0,
-        harnessErrors: 26,
-        planned: 4,
+        harnessErrors: 27,
+        planned: 3,
         taskSuccessRate: null,
       },
     });
@@ -29,7 +29,7 @@ describe('offline eval harness foundation', () => {
       trials: SUPPORTED_OFFLINE_TRIALS,
       graders: DETERMINISTIC_GRADERS,
     }).run({ requireAll: true })).rejects.toThrow(
-      /0 runnable eval task\(s\) failed; 0 harness error\(s\); 4 task\(s\) remain planned/,
+      /0 runnable eval task\(s\) failed; 0 harness error\(s\); 3 task\(s\) remain planned/,
     );
   });
 
@@ -41,7 +41,7 @@ describe('offline eval harness foundation', () => {
       graders,
     }).run()).rejects.toMatchObject({
       report: {
-        executed: 26, passed: 0, failed: 26, harnessErrors: 0, planned: 4, taskSuccessRate: 0,
+        executed: 27, passed: 0, failed: 27, harnessErrors: 0, planned: 3, taskSuccessRate: 0,
       },
     });
   });
@@ -53,15 +53,15 @@ describe('offline eval harness foundation', () => {
     }).run();
     expect(report).toMatchObject({
       selectedTasks: 30,
-      executed: 26,
-      passed: 26,
+      executed: 27,
+      passed: 27,
       failed: 0,
-      planned: 4,
+      planned: 3,
       taskSuccessRate: 1,
     });
-    expect(report.results.filter((result) => result.status === 'passed')).toHaveLength(26);
-    expect(report.results.filter((result) => result.status === 'planned')).toHaveLength(4);
-    expect(report.plannedBlockers).toHaveLength(4);
+    expect(report.results.filter((result) => result.status === 'passed')).toHaveLength(27);
+    expect(report.results.filter((result) => result.status === 'planned')).toHaveLength(3);
+    expect(report.plannedBlockers).toHaveLength(3);
     expect(report.plannedBlockers.every((blocker) => blocker.reason.length >= 30)).toBe(true);
   });
 

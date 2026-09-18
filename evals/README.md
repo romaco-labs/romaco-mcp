@@ -10,8 +10,11 @@ all 30 scenarios execute an autonomous model today.
 - runnable failure or missing runnable implementation: non-zero exit.
 - `evidence-conformance`: declared numeric evidence appears in structured tool
   output. It does not grade model prose.
-- `claims`: planned grader for numeric claims extracted from an actual agent final
-  answer.
+- `claims`: numeric claims extracted from an agent-loop final answer and matched
+  against structured tool evidence. Task-specific graders still verify meaning
+  and financial geometry.
+- offline agent trials use provider-neutral loop plus deterministic model doubles;
+  they exercise real transcript/tool dispatch without claiming an external LLM run.
 
 `npm run eval:offline` reports numerator, denominator, failed, harness error,
 planned count, and blockers. Use

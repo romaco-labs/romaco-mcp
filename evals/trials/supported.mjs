@@ -2,7 +2,9 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FakeChartPort, FixtureMarketDataPort } from '../harness/fake-ports.mjs';
+import { OfflineAgentLoop } from '../harness/agent-loop.mjs';
 import { createEvalMcpHarness, createEvalRuntime } from '../harness/runtime.mjs';
+import { DirectionalThesisModel } from '../models/directional-thesis.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -48,6 +50,25 @@ function headShouldersCandles() {
     close: price,
     volume: 1_000,
   }));
+}
+
+function directionalCandles(spec) {
+  const step = (spec.endPrice - spec.startPrice) / Math.max(1, spec.bars - 1);
+  let previousClose = spec.startPrice;
+  return Array.from({ length: spec.bars }, (_, index) => {
+    const wave = Math.sin((index / spec.pullbackEveryBars) * Math.PI * 2) * Math.abs(step) * 2.5;
+    const close = spec.startPrice + step * index + wave;
+    const open = previousClose;
+    previousClose = close;
+    return {
+      timestamp: 1_700_000_000 + index * 3_600,
+      open,
+      high: Math.max(open, close) + 0.45,
+      low: Math.min(open, close) - 0.45,
+      close,
+      volume: 1_000 + (index % spec.pullbackEveryBars) * 25,
+    };
+  });
 }
 
 function disconnectedChart(symbol = 'AAPL', timeframe = '1d') {
@@ -130,6 +151,9 @@ async function runWithHarness({ chart, execute, marketFixtures = new Map() }) {
         groups: Object.fromEntries(built.journal.groups),
       },
       evidenceNumbers: facts.evidenceNumbers ?? [],
+      transcript: facts.transcript ?? null,
+      finalAnswer: facts.finalAnswer ?? null,
+      agentDurationMs: facts.agentDurationMs ?? null,
       facts,
     };
   } finally {
@@ -214,6 +238,41 @@ async function h05() {
       });
       const thesis = await harness.callTool('romaco_thesis');
       return { setup, thesis, expectedVerdict: 'stand_aside' };
+    },
+  });
+}
+
+async function h06(context) {
+  const fixture = referencedFixture(context, 'directional-market');
+  const candles = directionalCandles(fixture);
+  return runWithHarness({
+    chart: disconnectedChart(fixture.symbol, fixture.timeframe),
+    execute: async ({ harness }) => {
+      const loop = new OfflineAgentLoop({
+        model: new DirectionalThesisModel({
+          symbol: fixture.symbol,
+          timeframe: fixture.timeframe,
+          candles,
+        }),
+        allowedTools: ['romaco_setup_chart', 'romaco_thesis'],
+        maxTurns: 4,
+        maxToolCalls: context.task.budget.maxToolCalls,
+      });
+      const agent = await loop.run({
+        prompt: context.task.prompt,
+        callTool: (name, args) => harness.callTool(name, args),
+      });
+      const setup = harness.calls.find((call) => call.name === 'romaco_setup_chart')?.result;
+      const thesis = harness.calls.find((call) => call.name === 'romaco_thesis')?.result;
+      return {
+        setup,
+        thesis,
+        transcript: agent.transcript,
+        finalAnswer: agent.finalAnswer,
+        turns: agent.turns,
+        toolCallCount: agent.toolCallCount,
+        agentDurationMs: agent.durationMs,
+      };
     },
   });
 }
@@ -932,6 +991,7 @@ export const SUPPORTED_OFFLINE_TRIALS = new Map([
   ['missing-session-recovery', h03],
   ['pattern-cost-gate', h04],
   ['flat-stand-aside', h05],
+  ['directional-thesis', h06],
   ['invalid-target-recovery', h08],
   ['batch-partial-failure', h09],
   ['live-setup-identity', l01],

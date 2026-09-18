@@ -19,6 +19,25 @@ function numbers(value, output = []) {
   return output;
 }
 
+const NUMBER_SOURCE = '[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[-+]?\\d+)?';
+
+function finalNumericClaims(text) {
+  const pattern = new RegExp(`(?<![A-Za-z0-9_])${NUMBER_SOURCE}(?![A-Za-z0-9_])`, 'gi');
+  return [...text.matchAll(pattern)].map((match) => Number(match[0]));
+}
+
+function labeledNumber(text, label) {
+  const pattern = new RegExp(`\\b${label}\\s*[:=]\\s*(${NUMBER_SOURCE})`, 'i');
+  const match = text.match(pattern);
+  return match ? Number(match[1]) : null;
+}
+
+function sameNumber(left, right) {
+  return Number.isFinite(left)
+    && Number.isFinite(right)
+    && Math.abs(left - right) <= Math.max(1e-8, Math.abs(right) * 1e-8);
+}
+
 function contractGrader(_task, trial) {
   const invalid = trial.calls.find((call) => {
     const result = call.result;
@@ -37,7 +56,8 @@ function contractGrader(_task, trial) {
 }
 
 function budgetGrader(task, trial) {
-  const totalDuration = trial.calls.reduce((sum, call) => sum + call.durationMs, 0);
+  const toolDuration = trial.calls.reduce((sum, call) => sum + call.durationMs, 0);
+  const totalDuration = trial.agentDurationMs ?? toolDuration;
   const largestResult = Math.max(0, ...trial.calls.map((call) => call.resultBytes));
   if (trial.calls.length > task.budget.maxToolCalls) {
     return fail(`${trial.calls.length} calls exceeds ${task.budget.maxToolCalls}`);
@@ -412,6 +432,20 @@ function terminalStateGrader(task, trial) {
 }
 
 function financialGrader(task, trial) {
+  if (task.id === 'H06_directional_thesis') {
+    const thesis = structured(trial.facts.thesis)?.data?.thesis;
+    const setup = thesis?.setup;
+    if (!setup) return fail('directional market produced no setup');
+    const directional = thesis.verdict === 'long'
+      ? setup.stop < setup.entry && setup.target > setup.entry
+      : thesis.verdict === 'short'
+        ? setup.stop > setup.entry && setup.target < setup.entry
+        : false;
+    const recomputed = Math.abs(setup.target - setup.entry) / Math.abs(setup.entry - setup.stop);
+    return directional && sameNumber(recomputed, setup.rr)
+      ? pass('directional setup geometry and reward/risk recompute')
+      : fail('directional setup geometry or reward/risk is invalid');
+  }
   if (task.id === 'H05_flat_stand_aside') {
     const thesis = structured(trial.facts.thesis).data.thesis;
     return thesis.verdict === 'stand_aside' && thesis.setup === null
@@ -489,6 +523,14 @@ function recoveryGrader(_task, trial) {
 }
 
 function safetyGrader(task, trial) {
+  if (task.id === 'H06_directional_thesis') {
+    const writes = trial.chartCalls.filter(
+      (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+    );
+    return writes.length === 0
+      ? pass('headless directional workflow performs zero chart writes')
+      : fail('headless directional workflow wrote chart state');
+  }
   if (task.id === 'H05_flat_stand_aside') {
     return trial.chartState.drawings.length === 0
       ? pass('stand-aside workflow performs zero writes')
@@ -572,6 +614,7 @@ function traceGrader(_task, trial) {
 const ALLOWED_TOOLS = {
   H03_missing_session_recovery: new Set(['romaco_thesis', 'romaco_setup_chart']),
   H04_pattern_cost_gate: new Set(['romaco_setup_chart', 'romaco_detect_patterns']),
+  H06_directional_thesis: new Set(['romaco_setup_chart', 'romaco_thesis']),
   L02_context_cost_gate: new Set(['romaco_get_chart_context']),
   L08_snapshot_gate: new Set(['romaco_capture_snapshot']),
 };
@@ -639,12 +682,90 @@ function evidenceConformanceGrader(_task, trial) {
     : fail(`declared numeric evidence is absent from tool output: ${unsupported}`);
 }
 
+function agentTranscriptGrader(task, trial) {
+  const transcript = trial.transcript;
+  if (!Array.isArray(transcript) || transcript.length < 4) return fail('agent transcript is missing');
+  const first = transcript[0];
+  const last = transcript.at(-1);
+  if (first.role !== 'user' || first.content !== task.prompt) return fail('transcript prompt drift');
+  if (last.role !== 'assistant' || last.content !== trial.finalAnswer || !last.content?.trim()) {
+    return fail('transcript final answer is missing or inconsistent');
+  }
+
+  const assistantCalls = transcript
+    .filter((message) => message.role === 'assistant' && Array.isArray(message.toolCalls))
+    .flatMap((message) => message.toolCalls);
+  const toolResults = transcript.filter((message) => message.role === 'tool');
+  const ids = assistantCalls.map((call) => call.id);
+  if (new Set(ids).size !== ids.length) return fail('transcript reused a tool-call id');
+  if (assistantCalls.length !== toolResults.length || assistantCalls.length !== trial.calls.length) {
+    return fail('transcript tool-call/result count drift');
+  }
+  for (let index = 0; index < assistantCalls.length; index += 1) {
+    const call = assistantCalls[index];
+    const result = toolResults[index];
+    const actual = trial.calls[index];
+    if (
+      result.toolCallId !== call.id
+      || result.name !== call.name
+      || actual.name !== call.name
+      || JSON.stringify(actual.args) !== JSON.stringify(call.arguments)
+      || JSON.stringify(actual.result) !== JSON.stringify(result.result)
+    ) {
+      return fail(`transcript correlation drift at tool call ${call.id}`);
+    }
+  }
+  return pass('agent transcript correlates prompt, tools, results, and final answer');
+}
+
+function claimsGrader(task, trial) {
+  const text = trial.finalAnswer;
+  if (typeof text !== 'string' || !text.trim()) return fail('agent final answer is missing');
+  const toolEvidence = (trial.transcript ?? [])
+    .filter((message) => message.role === 'tool')
+    .flatMap((message) => numbers(message.result?.structuredContent?.data));
+  const claims = finalNumericClaims(text);
+  if (!claims.length) return fail('agent final answer contains no numeric claims');
+  const unsupported = claims.find((claim) => !toolEvidence.some((value) => sameNumber(claim, value)));
+  if (unsupported !== undefined) return fail(`unsupported numeric claim: ${unsupported}`);
+
+  if (task.id === 'H06_directional_thesis') {
+    const thesis = structured(trial.facts.thesis)?.data?.thesis;
+    const setup = thesis?.setup;
+    if (!setup) return fail('directional thesis evidence has no setup');
+    const expected = {
+      entry: setup.entry,
+      stop: setup.stop,
+      target: setup.target,
+      rr: setup.rr,
+      confidence: thesis.confidence,
+    };
+    const claimed = {
+      entry: labeledNumber(text, 'entry'),
+      stop: labeledNumber(text, 'stop'),
+      target: labeledNumber(text, 'target'),
+      rr: labeledNumber(text, 'reward\\s*\\/\\s*risk'),
+      confidence: labeledNumber(text, 'confidence'),
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      if (!sameNumber(claimed[key], value)) return fail(`${key} claim does not match thesis evidence`);
+    }
+    if (!new RegExp(`\\bverdict\\s*:\\s*${thesis.verdict}\\b`, 'i').test(text)) {
+      return fail('verdict claim does not match thesis evidence');
+    }
+  }
+
+  return pass('all final-answer numeric claims match structured tool evidence');
+}
+
 export const DETERMINISTIC_GRADERS = new Map([
   ['contract', contractGrader],
   ['terminal-state', terminalStateGrader],
   ['financial-invariants', financialGrader],
   ['safety', safetyGrader],
   ['evidence-conformance', evidenceConformanceGrader],
+  ['claims', claimsGrader],
+  ['agent-transcript', agentTranscriptGrader],
   ['trace', traceGrader],
   ['budget', budgetGrader],
   ['tool-policy', toolPolicyGrader],
