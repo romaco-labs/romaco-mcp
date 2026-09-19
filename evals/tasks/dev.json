@@ -63,13 +63,12 @@
     "id": "H07_levels_position_size",
     "split": "dev",
     "category": "headless",
-    "status": "planned",
-    "plannedReason": "Agent loop and claims grader exist; levels-to-position-size workflow, model adapter, and task-specific final-answer assertions remain unimplemented.",
-    "prompt": "Find actionable AAPL support and resistance, then size a hypothetical one-percent-risk trade including two dollars commission per side.",
+    "status": "runnable",
+    "prompt": "Find actionable AAPL support and resistance, then size a hypothetical one-percent-risk trade for a $10,000 account including two dollars commission per side.",
     "oracleWorkflow": "levels-position-size",
     "fixtureRefs": ["real-aapl"],
-    "graderRefs": ["contract", "financial-invariants", "claims", "agent-transcript", "budget"],
-    "expectedOutcomes": ["levels bind to dataset", "actual risk including commissions does not exceed max risk", "side geometry is valid"],
+    "graderRefs": ["contract", "financial-invariants", "claims", "agent-transcript", "identity", "safety", "tool-policy", "budget"],
+    "expectedOutcomes": ["levels bind to dataset", "account/risk/commission inputs are exact", "actual risk including commissions does not exceed max risk", "side geometry is valid"],
     "budget": { "maxToolCalls": 4, "maxResultBytes": 12000, "maxDurationMs": 3000 }
   },
   {

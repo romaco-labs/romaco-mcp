@@ -33,3 +33,40 @@ describe('H06 agent transcript and claims', () => {
     });
   });
 });
+
+describe('H07 level-derived position sizing', () => {
+  it('grades correlated levels, commission-aware sizing, and final claims', async () => {
+    const manifest = loadEvalManifest();
+    const task = manifest.tasks.find((candidate) => candidate.id === 'H07_levels_position_size')!;
+    const trial = await SUPPORTED_OFFLINE_TRIALS.get(task.oracleWorkflow)!({ task, manifest });
+
+    expect(trial.calls.map((call) => call.name)).toEqual([
+      'romaco_setup_chart',
+      'romaco_find_levels',
+      'romaco_calculate_position_size',
+    ]);
+    expect(trial.transcript.map((message) => message.role))
+      .toEqual(['user', 'assistant', 'tool', 'assistant', 'tool', 'assistant', 'tool', 'assistant']);
+    for (const grader of task.graderRefs) {
+      expect(DETERMINISTIC_GRADERS.get(grader)!(task, trial), grader)
+        .toMatchObject({ passed: true });
+    }
+  });
+
+  it('rejects a fabricated commission-aware risk claim', async () => {
+    const manifest = loadEvalManifest();
+    const task = manifest.tasks.find((candidate) => candidate.id === 'H07_levels_position_size')!;
+    const trial = await SUPPORTED_OFFLINE_TRIALS.get(task.oracleWorkflow)!({ task, manifest });
+    const tampered = structuredClone(trial);
+    tampered.finalAnswer = tampered.finalAnswer.replace(
+      /Actual risk:\s*[-+\d.e]+/i,
+      'Actual risk: 999999',
+    );
+    tampered.transcript[tampered.transcript.length - 1].content = tampered.finalAnswer;
+
+    expect(DETERMINISTIC_GRADERS.get('claims')!(task, tampered)).toMatchObject({
+      passed: false,
+      message: expect.stringMatching(/unsupported numeric claim|actualRisk claim/),
+    });
+  });
+});

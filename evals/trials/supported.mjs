@@ -5,6 +5,7 @@ import { FakeChartPort, FixtureMarketDataPort } from '../harness/fake-ports.mjs'
 import { OfflineAgentLoop } from '../harness/agent-loop.mjs';
 import { createEvalMcpHarness, createEvalRuntime } from '../harness/runtime.mjs';
 import { DirectionalThesisModel } from '../models/directional-thesis.mjs';
+import { LevelsPositionSizeModel } from '../models/levels-position-size.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -267,6 +268,40 @@ async function h06(context) {
       return {
         setup,
         thesis,
+        transcript: agent.transcript,
+        finalAnswer: agent.finalAnswer,
+        turns: agent.turns,
+        toolCallCount: agent.toolCallCount,
+        agentDurationMs: agent.durationMs,
+      };
+    },
+  });
+}
+
+async function h07(context) {
+  const candles = referencedFixture(context, 'real-aapl');
+  return runWithHarness({
+    chart: disconnectedChart('AAPL', '1d'),
+    execute: async ({ harness }) => {
+      const loop = new OfflineAgentLoop({
+        model: new LevelsPositionSizeModel({ symbol: 'AAPL', timeframe: '1d', candles }),
+        allowedTools: [
+          'romaco_setup_chart',
+          'romaco_find_levels',
+          'romaco_calculate_position_size',
+        ],
+        maxTurns: 5,
+        maxToolCalls: context.task.budget.maxToolCalls,
+      });
+      const agent = await loop.run({
+        prompt: context.task.prompt,
+        callTool: (name, args) => harness.callTool(name, args),
+      });
+      return {
+        setup: harness.calls.find((call) => call.name === 'romaco_setup_chart')?.result,
+        levels: harness.calls.find((call) => call.name === 'romaco_find_levels')?.result,
+        position: harness.calls.find((call) => call.name === 'romaco_calculate_position_size')?.result,
+        positionArgs: harness.calls.find((call) => call.name === 'romaco_calculate_position_size')?.args,
         transcript: agent.transcript,
         finalAnswer: agent.finalAnswer,
         turns: agent.turns,
@@ -992,6 +1027,7 @@ export const SUPPORTED_OFFLINE_TRIALS = new Map([
   ['pattern-cost-gate', h04],
   ['flat-stand-aside', h05],
   ['directional-thesis', h06],
+  ['levels-position-size', h07],
   ['invalid-target-recovery', h08],
   ['batch-partial-failure', h09],
   ['live-setup-identity', l01],
