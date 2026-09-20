@@ -6,6 +6,7 @@ import { OfflineAgentLoop } from '../harness/agent-loop.mjs';
 import { createEvalMcpHarness, createEvalRuntime } from '../harness/runtime.mjs';
 import { DirectionalThesisModel } from '../models/directional-thesis.mjs';
 import { LevelsPositionSizeModel } from '../models/levels-position-size.mjs';
+import { TemplateDiscoveryModel } from '../models/template-discovery.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
@@ -365,6 +366,32 @@ async function h09() {
         activeDatasetId: activeDataset?.datasetId,
         activeAnalysisId: activeAnalysis?.analysisId,
         projectedDatasetId: projection.active?.datasetId,
+      };
+    },
+  });
+}
+
+async function h10(context) {
+  return runWithHarness({
+    chart: disconnectedChart(),
+    execute: async ({ harness }) => {
+      const loop = new OfflineAgentLoop({
+        model: new TemplateDiscoveryModel(),
+        allowedTools: ['romaco_list_templates'],
+        maxTurns: 3,
+        maxToolCalls: context.task.budget.maxToolCalls,
+      });
+      const agent = await loop.run({
+        prompt: context.task.prompt,
+        callTool: (name, args) => harness.callTool(name, args),
+      });
+      return {
+        catalog: harness.calls.find((call) => call.name === 'romaco_list_templates')?.result,
+        transcript: agent.transcript,
+        finalAnswer: agent.finalAnswer,
+        turns: agent.turns,
+        toolCallCount: agent.toolCallCount,
+        agentDurationMs: agent.durationMs,
       };
     },
   });
@@ -1030,6 +1057,7 @@ export const SUPPORTED_OFFLINE_TRIALS = new Map([
   ['levels-position-size', h07],
   ['invalid-target-recovery', h08],
   ['batch-partial-failure', h09],
+  ['template-discovery', h10],
   ['live-setup-identity', l01],
   ['context-cost-gate', l02],
   ['indicator-id-chain', l03],

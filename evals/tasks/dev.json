@@ -87,14 +87,13 @@
     "id": "H10_template_discovery",
     "split": "dev",
     "category": "headless",
-    "status": "planned",
-    "plannedReason": "Agent loop exists; template-discovery model adapter and task-specific template-selection final-answer assertions remain unimplemented.",
+    "status": "runnable",
     "prompt": "Determine the correct Romaco drawing template and anchor count for a Fibonacci retracement without touching a chart.",
     "oracleWorkflow": "template-discovery",
     "fixtureRefs": [],
-    "graderRefs": ["contract", "claims", "agent-transcript", "tool-policy", "budget"],
+    "graderRefs": ["contract", "claims", "agent-transcript", "safety", "tool-policy", "budget"],
     "expectedOutcomes": ["fibRetracement is selected", "required point count is two", "zero chart writes"],
-    "budget": { "maxToolCalls": 2, "maxResultBytes": 8000, "maxDurationMs": 1000 }
+    "budget": { "maxToolCalls": 2, "maxResultBytes": 12000, "maxDurationMs": 1000 }
   },
   {
     "id": "L01_setup_identity",

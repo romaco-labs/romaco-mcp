@@ -70,3 +70,33 @@ describe('H07 level-derived position sizing', () => {
     });
   });
 });
+
+describe('H10 template discovery', () => {
+  it('grades catalog-backed template and anchor-count claims without chart writes', async () => {
+    const manifest = loadEvalManifest();
+    const task = manifest.tasks.find((candidate) => candidate.id === 'H10_template_discovery')!;
+    const trial = await SUPPORTED_OFFLINE_TRIALS.get(task.oracleWorkflow)!({ task, manifest });
+
+    expect(trial.calls.map((call) => call.name)).toEqual(['romaco_list_templates']);
+    expect(trial.transcript.map((message) => message.role))
+      .toEqual(['user', 'assistant', 'tool', 'assistant']);
+    for (const grader of task.graderRefs) {
+      expect(DETERMINISTIC_GRADERS.get(grader)!(task, trial), grader)
+        .toMatchObject({ passed: true });
+    }
+  });
+
+  it('rejects a fabricated Fibonacci anchor count', async () => {
+    const manifest = loadEvalManifest();
+    const task = manifest.tasks.find((candidate) => candidate.id === 'H10_template_discovery')!;
+    const trial = await SUPPORTED_OFFLINE_TRIALS.get(task.oracleWorkflow)!({ task, manifest });
+    const tampered = structuredClone(trial);
+    tampered.finalAnswer = tampered.finalAnswer.replace(/Required points:\s*2/i, 'Required points: 3');
+    tampered.transcript[tampered.transcript.length - 1].content = tampered.finalAnswer;
+
+    expect(DETERMINISTIC_GRADERS.get('claims')!(task, tampered)).toMatchObject({
+      passed: false,
+      message: expect.stringMatching(/unsupported numeric claim|anchor-count claim/),
+    });
+  });
+});

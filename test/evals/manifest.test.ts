@@ -18,8 +18,8 @@ describe('agent eval manifest', () => {
         approval: 3,
         degraded: 2,
       },
-      runnable: 28,
-      planned: 2,
+      runnable: 29,
+      planned: 1,
       graderCount: 13,
       fixtureCount: 16,
     });
