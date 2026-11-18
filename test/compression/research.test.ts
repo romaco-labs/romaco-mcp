@@ -61,21 +61,24 @@ describe('research calculations', () => {
     expect(events[1]).toMatchObject({ status: 'insufficient-data', postReturn: null });
   });
 
-  it('uses only training data to fit loss and variance parameters', () => {
+  it.each([undefined, 239])('uses only training data to fit loss and variance parameters (split %s)', trainingSize => {
     const returns = Array.from({ length: 400 }, (_, i) =>
       (Math.floor(i / 20) % 2 ? 0.05 : 0.005) * Math.sin(i * 1.37));
-    const holdoutShock = returns.map((value, index) => index < 280 ? value : -0.025 + value);
-    const loss = fitLossModels(returns, 3, 0.02)!;
-    const shockedLoss = fitLossModels(holdoutShock, 3, 0.02)!;
+    const holdoutShock = returns.map((value, index) => index < (trainingSize ?? 280) ? value : -0.025 + value);
+    const loss = fitLossModels(returns, 3, 0.02, trainingSize)!;
+    const shockedLoss = fitLossModels(holdoutShock, 3, 0.02, trainingSize)!;
     expect(loss.logistic).not.toBeNull();
     expect(loss.logistic?.coefficients).toEqual(shockedLoss.logistic?.coefficients);
     expect(loss.bayesian.posteriorMean).toEqual(shockedLoss.bayesian.posteriorMean);
     expect(loss.logistic!.brier).not.toBe(shockedLoss.logistic!.brier);
-    const garch = fitGarch(returns)!;
-    const shockedGarch = fitGarch(holdoutShock)!;
+    const garch = fitGarch(returns, trainingSize)!;
+    const shockedGarch = fitGarch(holdoutShock, trainingSize)!;
     expect([garch.alpha, garch.beta, garch.omega]).toEqual([shockedGarch.alpha, shockedGarch.beta, shockedGarch.omega]);
     expect(garch.alpha + garch.beta).toBeLessThan(1);
-    const regimes = fitVolatilityRegimes(returns)!;
+    const regimes = fitVolatilityRegimes(returns, trainingSize)!;
+    const shockedRegimes = fitVolatilityRegimes(holdoutShock, trainingSize)!;
+    expect([regimes.lowToHigh, regimes.highToLow, regimes.lowVolatility, regimes.highVolatility])
+      .toEqual([shockedRegimes.lowToHigh, shockedRegimes.highToLow, shockedRegimes.lowVolatility, shockedRegimes.highVolatility]);
     expect(regimes.highVolatility).toBeGreaterThan(regimes.lowVolatility);
     expect(regimes.filteredHigh).toBeGreaterThanOrEqual(0);
     expect(regimes.filteredHigh).toBeLessThanOrEqual(1);

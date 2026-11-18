@@ -68,6 +68,8 @@ historical data.
   a conditional outcome rather than assigning probabilities to scenarios.
 
 Historical sources, event timestamps, and driver sensitivity assumptions
-must be supplied by the caller. The experimental models are prototypes with
-synthetic verification and a holdout protocol. They need external validation
-on versioned data before any forecasting or production claim.
+must be supplied by the caller. The experimental models have synthetic
+verification and an initial US market benchmark on a hash-pinned historical
+dataset. Broader validation is needed before a forecasting or production claim.
+See [historical validation](./validation/RESEARCH_HISTORY.md) for the measured
+results and reproduction command.

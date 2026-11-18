@@ -4,10 +4,18 @@ const sigmoid = (value: number) => 1 / (1 + Math.exp(-Math.max(-40, Math.min(40,
 const compound = (values: readonly number[]) => values.reduce((equity, value) => equity * (1 + value), 1) - 1;
 const FLOOR = 1e-12;
 
+function trainingSplit(bars: number, supplied?: number): number {
+  if (supplied === undefined) return Math.floor(bars * 0.7);
+  if (!Number.isInteger(supplied) || supplied <= 0 || supplied >= bars) {
+    throw new RangeError('Training size must leave a non-empty chronological holdout');
+  }
+  return supplied;
+}
+
 /** Chronological loss-event evaluation. The split purges forward outcomes from training. */
-export function fitLossModels(returns: readonly number[], horizon: number, lossThreshold: number) {
+export function fitLossModels(returns: readonly number[], horizon: number, lossThreshold: number, trainingSize?: number) {
   const featureBars = 10;
-  const split = Math.floor(returns.length * 0.7);
+  const split = trainingSplit(returns.length, trainingSize);
   const rows = [];
   for (let at = featureBars; at + horizon <= returns.length; at += horizon) {
     const trailing = returns.slice(at - featureBars, at);
@@ -58,8 +66,8 @@ export function fitLossModels(returns: readonly number[], horizon: number, lossT
 }
 
 /** Variance-targeted GARCH(1,1) with bounded search and a chronological holdout. */
-export function fitGarch(returns: readonly number[]) {
-  const split = Math.floor(returns.length * 0.7);
+export function fitGarch(returns: readonly number[], trainingSize?: number) {
+  const split = trainingSplit(returns.length, trainingSize);
   const train = returns.slice(0, split);
   const average = mean(train);
   const base = variance(train, average);
@@ -99,8 +107,8 @@ type Pair = [number, number];
 type Matrix = [Pair, Pair];
 
 /** Fit two zero-mean Gaussian volatility regimes through scaled forward/backward inference. */
-export function fitVolatilityRegimes(returns: readonly number[]) {
-  const split = Math.floor(returns.length * 0.7);
+export function fitVolatilityRegimes(returns: readonly number[], trainingSize?: number) {
+  const split = trainingSplit(returns.length, trainingSize);
   const training = returns.slice(0, split);
   const base = mean(training.map(value => value ** 2));
   if (training.length < 50 || returns.length - split < 15 || base < FLOOR) return null;
