@@ -108,9 +108,78 @@ describe('romaco_analyze_market contract', () => {
     });
   });
 
+  it('returns optional closed-bar research with provenance and excludes future bars', async () => {
+    const confirmed = candles();
+    const future = { ...confirmed.at(-1)!, timestamp: Math.floor(Date.now() / 1_000) + 86_400 };
+    const id = datasetIdFrom(await harness.callTool('romaco_load_candles', {
+      source: 'raw', symbol: 'TEST', timeframe: '1h', rawCandles: [...confirmed, future],
+    }));
+    const [structure, risk] = await Promise.all(['structure', 'risk'].map(kind =>
+      harness.callTool('romaco_analyze_market', { datasetId: id, research: { kind } }),
+    ));
+    expect(structure.isError).toBe(false);
+    expect(structure.raw.structuredContent).toMatchObject({
+      data: {
+        datasetId: id,
+        research: {
+          kind: 'structure', status: 'ok', method: 'closed-ohlcv-structure-v1',
+          provenance: { barCount: 120, returnUnit: 'fraction' },
+          data: { falseBreakouts: [], zeroVolumeBars: 0 },
+        },
+      },
+    });
+    expect(risk.isError).toBe(false);
+    expect(risk.raw.structuredContent).toMatchObject({
+      data: { research: {
+        kind: 'risk', method: 'empirical-iid-resampling-v1',
+        provenance: { barCount: 120 }, data: { conditionalLoss: { frequency: null } },
+      } },
+    });
+    expect(JSON.parse(risk.text)).not.toHaveProperty('research');
+  });
+
   it('advertises a strict output schema', async () => {
     const tools = await harness.client.listTools();
     expect(tools.tools.find((tool) => tool.name === 'romaco_analyze_market')?.outputSchema)
       .toMatchObject({ type: 'object', additionalProperties: false });
+  });
+
+  it('publishes rates in basis points and retains explicit reference provenance', async () => {
+    const load = async (symbol: string, rate: number) => datasetIdFrom(await harness.callTool('romaco_load_candles', {
+      source: 'raw', symbol, timeframe: '1h', activate: false,
+      rawCandles: candles().map(bar => ({ ...bar, open: rate, high: rate, low: rate, close: rate })),
+    }));
+    const [left, right] = await Promise.all([load('CORPORATE', 5.25), load('GOVERNMENT', 4)]);
+    const result = await harness.callTool('romaco_analyze_market', {
+      datasetId: left, research: { kind: 'comparison', mode: 'yield-percent', referenceDatasetId: right },
+    });
+    expect(result.isError).toBe(false);
+    expect(result.raw.structuredContent).toMatchObject({ data: { research: {
+      method: 'aligned-yield-spread-v1',
+      status: 'ok',
+      reference: { datasetId: right },
+      data: { currentSpreadBps: 125, spreadChangeBps: 0, alignedBars: 120 },
+    } } });
+  });
+
+  it('runs candidate model evaluation through the public schema', async () => {
+    let price = 100;
+    const sample = candles(420).map((bar, i) => {
+      price *= 1 + (Math.floor(i / 20) % 2 ? 0.05 : 0.005) * Math.sin(i * 1.37);
+      return { ...bar, open: price, close: price, high: price * 1.001, low: price * 0.999 };
+    });
+    const id = datasetIdFrom(await harness.callTool('romaco_load_candles', {
+      source: 'raw', symbol: 'REGIMES', timeframe: '1h', activate: false, rawCandles: sample,
+    }));
+    const result = await harness.callTool('romaco_analyze_market', { datasetId: id, research: { kind: 'models', horizon: 3 } });
+    expect(result.isError).toBe(false);
+    expect(result.raw.structuredContent).toMatchObject({ data: { research: {
+      status: 'ok', kind: 'models',
+      data: {
+        maturity: 'experimental',
+        garch: { holdout: expect.any(Number) },
+        regimes: { holdoutLogLikelihoodPerBar: expect.any(Number) },
+      },
+    } } });
   });
 });

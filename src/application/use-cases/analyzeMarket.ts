@@ -3,6 +3,7 @@ import type { AnalysisId, AnalysisRecord } from '../../domain/analysis/model.js'
 import { createDatasetId, type DatasetRecord } from '../../domain/dataset/model.js';
 import { ApplicationError } from '../errors.js';
 import type { DatasetRepository } from '../ports/datasetRepository.js';
+import { researchStudy, type ResearchStudyRequest } from './researchStudy.js';
 
 export interface CurrentAnalysisArtifactSource {
   resolve(): Promise<AnalysisRecord>;
@@ -13,6 +14,7 @@ export interface AnalyzeMarketResult {
   analysisId: AnalysisId;
   dataset: DatasetRecord;
   summary: MarketSummary;
+  research?: ReturnType<typeof researchStudy>;
 }
 
 /** Resolve one stable analysis artifact and its exact dataset provenance. */
@@ -22,11 +24,11 @@ export class AnalyzeMarketUseCase {
     private readonly datasets: Pick<DatasetRepository, 'get'>,
   ) {}
 
-  async execute(datasetId?: string): Promise<AnalyzeMarketResult> {
+  async execute(datasetId?: string, research?: ResearchStudyRequest): Promise<AnalyzeMarketResult> {
     if (datasetId !== undefined) {
       const dataset = await this.requireDataset(datasetId);
       const artifact = await this.analyses.resolveForDataset(dataset.datasetId);
-      return { analysisId: artifact.analysisId, dataset, summary: artifact.summary };
+      return this.format(artifact, dataset, research);
     }
 
     let artifact: AnalysisRecord;
@@ -47,7 +49,17 @@ export class AnalyzeMarketUseCase {
     }
 
     const dataset = await this.requireDataset(artifact.datasetId);
-    return { analysisId: artifact.analysisId, dataset, summary: artifact.summary };
+    return this.format(artifact, dataset, research);
+  }
+
+  private async format(artifact: AnalysisRecord, dataset: DatasetRecord, research?: ResearchStudyRequest): Promise<AnalyzeMarketResult> {
+    const reference = research?.kind === 'comparison' ? await this.requireDataset(research.referenceDatasetId) : undefined;
+    return {
+      analysisId: artifact.analysisId,
+      dataset,
+      summary: artifact.summary,
+      ...(research === undefined ? {} : { research: researchStudy(dataset, research, reference) }),
+    };
   }
 
   private async requireDataset(datasetId: string): Promise<DatasetRecord> {

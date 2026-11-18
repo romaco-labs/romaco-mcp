@@ -224,6 +224,184 @@ export const datasetDescriptorSchema = z.object({
   provenance: datasetProvenanceSchema.nullable(),
 }).strict();
 
+export const researchStudyRequestSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('structure'),
+    bars: z.number().int().min(21).max(720).default(240),
+    rangeLookback: z.number().int().min(3).max(150).default(20),
+    confirmWithin: z.number().int().min(1).max(8).default(3),
+    minimumExcursion: z.number().min(0).max(0.5).default(0.002),
+    changeWindow: z.number().int().min(5).max(100).default(12),
+    priceTargets: z.array(z.number().finite().positive()).max(8).default([]),
+  }).strict(),
+  z.object({
+    kind: z.literal('risk'),
+    bars: z.number().int().min(21).max(500).default(240),
+    horizon: z.number().int().min(1).max(50).default(10),
+    confidence: z.number().min(0.8).max(0.999).default(0.95),
+    simulations: z.number().int().min(100).max(5000).default(1000),
+    seed: z.number().int().min(0).max(0xffffffff).default(2026),
+    lossThreshold: z.number().min(0).max(1).default(0.01),
+  }).strict(),
+  z.object({
+    kind: z.literal('comparison'),
+    bars: z.number().int().min(21).max(720).default(120),
+    referenceDatasetId: z.string().trim().min(1),
+    mode: z.enum(['prices', 'yield-percent']).default('prices'),
+  }).strict(),
+  z.object({
+    kind: z.literal('history'),
+    bars: z.number().int().min(30).max(5000).default(720),
+    window: z.number().int().min(5).max(100).default(20),
+    horizon: z.number().int().min(1).max(50).default(10),
+    limit: z.number().int().min(1).max(10).default(3),
+  }).strict(),
+  z.object({
+    kind: z.literal('events'),
+    bars: z.number().int().min(21).max(5000).default(720),
+    events: z.array(z.object({
+      timestamp: z.number().int().positive(),
+      label: z.string().trim().min(1).max(100),
+    }).strict()).min(1).max(30),
+    preBars: z.number().int().min(1).max(100).default(5),
+    postBars: z.number().int().min(1).max(100).default(5),
+  }).strict(),
+  z.object({
+    kind: z.literal('models'),
+    bars: z.number().int().min(100).max(5000).default(720),
+    horizon: z.number().int().min(1).max(30).default(5),
+    lossThreshold: z.number().min(0).max(1).default(0.02),
+  }).strict(),
+  z.object({
+    kind: z.literal('scenarios'),
+    bars: z.number().int().min(1).max(720).default(120),
+    scenarios: z.array(z.object({
+      label: z.string().trim().min(1).max(100),
+      baseline: z.number().finite().min(-1).max(1),
+      shocks: z.array(z.object({
+        driver: z.string().trim().min(1).max(100),
+        change: z.number().finite().min(-10).max(10),
+        sensitivity: z.number().finite().min(-100).max(100),
+      }).strict()).min(1).max(12),
+    }).strict()).min(1).max(10),
+  }).strict(),
+]);
+
+const researchProvenance = z.object({
+  asOf: z.number().finite(),
+  datasetHash: z.string(),
+  barCount: z.number().int().nonnegative(),
+  timeframe: timeframeSchema,
+  returnUnit: z.literal('fraction'),
+}).strict();
+const number = z.number().finite();
+const fraction = number.min(0).max(1);
+const minMax = { lower: number, upper: number };
+const alignedRange = { alignedBars: z.number().int().positive(), firstBar: number, lastBar: number };
+const researchReference = z.object({ datasetId: z.string(), datasetHash: z.string() }).strict();
+const modelSamples = { training: z.number().int().positive(), holdout: z.number().int().positive() };
+
+const researchStudyResult = z.union([
+  z.object({
+    status: z.enum(['insufficient-data', 'unsupported-data']),
+    provenance: researchProvenance, minimumBars: z.number().int().positive(), reason: z.string(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('structure'), method: z.literal('closed-ohlcv-structure-v1'),
+    provenance: researchProvenance, parameters: researchStudyRequestSchema,
+    data: z.object({
+      falseBreakouts: z.array(z.object({
+        side: z.enum(['above', 'below']), level: number, breakoutBar: number, confirmationBar: number,
+      }).strict()),
+      volumeDivergences: z.array(z.object({
+        priorPeakBar: number, peakBar: number, confirmationBar: number, priceIncrease: number, volumeDecrease: fraction,
+      }).strict()),
+      zeroVolumeBars: z.number().int().nonnegative(),
+      drawdown: z.object({ maximumLoss: fraction, currentLoss: fraction, peak: number }).strict(),
+      priceTargets: z.array(z.object({ price: number, fromLastClose: number }).strict()),
+      meanShiftCandidates: z.array(z.object({
+        bar: number, confirmedBar: number, score: number, meanBefore: number, meanAfter: number,
+      }).strict()),
+    }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('risk'), method: z.literal('empirical-iid-resampling-v1'),
+    provenance: researchProvenance, parameters: researchStudyRequestSchema,
+    data: z.object({
+      simulation: z.object({ ...minMax, median: number, lossFrequency: fraction }).strict(),
+      meanReturnInterval: z.object({ ...minMax, estimate: number }).strict(),
+      conditionalLoss: z.object({
+        conditioned: z.number().int().nonnegative(), observedLosses: z.number().int().nonnegative(), frequency: fraction.nullable(),
+      }).strict(),
+      oneBarHistoricalLoss: z.object({ var: fraction, expectedShortfall: fraction }).strict(),
+    }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('comparison'), method: z.literal('aligned-price-returns-v1'),
+    provenance: researchProvenance, reference: researchReference, parameters: researchStudyRequestSchema,
+    data: z.object({
+      ...alignedRange, leftReturn: number, rightReturn: number, returnGap: number,
+      oppositeDirections: z.boolean(), correlation: number.min(-1).max(1).nullable(),
+    }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('comparison'), method: z.literal('aligned-yield-spread-v1'),
+    provenance: researchProvenance, reference: researchReference, parameters: researchStudyRequestSchema,
+    data: z.object({
+      ...alignedRange, leftYieldPercent: number, rightYieldPercent: number,
+      leftChangeBps: number, rightChangeBps: number, currentSpreadBps: number, spreadChangeBps: number,
+    }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('history'), method: z.literal('retrospective-return-shape-v1'),
+    provenance: researchProvenance, parameters: researchStudyRequestSchema,
+    data: z.object({ matches: z.array(z.object({
+      start: number, end: number, correlation: number.min(-1).max(1), forwardReturn: number, outcomeBar: number,
+    }).strict()) }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('events'), method: z.literal('closed-event-windows-v1'),
+    provenance: researchProvenance, parameters: researchStudyRequestSchema,
+    data: z.object({ events: z.array(z.object({
+      timestamp: number, label: z.string(), status: z.enum(['ok', 'insufficient-data']),
+      alignedBar: number.nullable(), preReturn: number.nullable(), postReturn: number.nullable(),
+    }).strict()) }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('models'), method: z.literal('chronological-model-holdout-v1'),
+    provenance: researchProvenance, parameters: researchStudyRequestSchema,
+    data: z.object({
+      maturity: z.literal('experimental'),
+      loss: z.object({
+        ...modelSamples, split: z.number().int().positive(),
+        bayesian: z.object({ alpha: number, beta: number, posteriorMean: fraction, brier: fraction }).strict(),
+        logistic: z.object({
+          coefficients: z.array(number).length(3), featureMeans: z.array(number).length(2),
+          featureScales: z.array(number).length(2), brier: fraction,
+        }).strict().nullable(),
+      }).strict().nullable(),
+      garch: z.object({
+        ...modelSamples, alpha: fraction, beta: fraction, omega: number, nextVolatility: number,
+        holdoutDeviance: number, baselineDeviance: number,
+      }).strict().nullable(),
+      regimes: z.object({
+        ...modelSamples, iterations: z.number().int().nonnegative(), converged: z.boolean(),
+        lowVolatility: number, highVolatility: number, lowToHigh: fraction, highToLow: fraction,
+        filteredHigh: fraction, nextHigh: fraction,
+        holdoutLogLikelihoodPerBar: number, baselineLogLikelihoodPerBar: number,
+      }).strict().nullable(),
+    }).strict(),
+  }).strict(),
+  z.object({
+    status: z.literal('ok'), kind: z.literal('scenarios'), method: z.literal('user-defined-linear-shocks-v1'),
+    provenance: researchProvenance, parameters: researchStudyRequestSchema,
+    data: z.object({ scenarios: z.array(z.object({
+      label: z.string(), baseline: number, conditionalReturn: number,
+      contributions: z.array(z.object({ driver: z.string(), impact: number }).strict()),
+    }).strict()) }).strict(),
+  }).strict(),
+]);
+
 export const analyzeMarketDataSchema = z.object({
   analysisId: z.string().min(1),
   datasetId: z.string().min(1),
@@ -231,6 +409,7 @@ export const analyzeMarketDataSchema = z.object({
   engine: z.literal('local'),
   degradedFrom: z.null(),
   summary: marketSummarySchema,
+  research: researchStudyResult.optional(),
 }).strict();
 
 export const positionSizeDataSchema = z.object({
