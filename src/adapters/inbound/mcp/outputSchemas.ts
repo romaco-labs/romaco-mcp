@@ -388,6 +388,7 @@ const compressedVisibleCandlesSchema = z.object({
     sum: z.number().finite().nonnegative(),
     avg: z.number().finite().nonnegative(),
     max: z.number().finite().nonnegative(),
+    bars_with_volume: z.number().int().positive(),
   }).strict().nullable(),
   returns: z.object({
     pctChange: z.number().finite(),
