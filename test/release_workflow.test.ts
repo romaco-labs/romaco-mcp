@@ -6,11 +6,13 @@ const workflow = readFileSync(
   new URL('../.github/workflows/publish.yml', import.meta.url),
   'utf8',
 );
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+const stageCommand = 'npm stage publish "./${{ steps.pack.outputs.filename }}" --access public';
 
 describe('release version gate', () => {
   it('accepts only the tag matching package.json and server.json', () => {
-    expect(verifyCurrentRelease('v0.0.6')).toBe('0.0.6');
-    expect(() => verifyCurrentRelease('v0.0.7')).toThrow(/git tag must be v0\.0\.6/);
+    expect(verifyCurrentRelease(`v${version}`)).toBe(version);
+    expect(() => verifyCurrentRelease(`v${version}-wrong`)).toThrow(`git tag must be v${version}`);
   });
 
   it('reports every metadata mismatch before publish', () => {
@@ -34,7 +36,7 @@ describe('publish workflow security contract', () => {
     expect(workflow).toMatch(/id-token:\s*write/);
     expect(workflow).toMatch(/node-version:\s*['"]24['"]/);
     expect(workflow).toContain('npm install --global npm@11.18.0');
-    expect(workflow).toContain('npm stage publish --access public');
+    expect(workflow).toContain(stageCommand);
   });
 
   it('only stages; a maintainer approves the public release on npm', () => {
@@ -48,8 +50,12 @@ describe('publish workflow security contract', () => {
 
   it('verifies release identity before the publish command', () => {
     const verifyIndex = workflow.indexOf('npm run verify:release-version');
-    const publishIndex = workflow.indexOf('npm stage publish --access public');
+    const packIndex = workflow.indexOf('npm pack --ignore-scripts --json');
+    const checksumIndex = workflow.indexOf('sha256sum --check SHA256SUMS');
+    const publishIndex = workflow.indexOf(stageCommand);
     expect(verifyIndex).toBeGreaterThan(-1);
-    expect(publishIndex).toBeGreaterThan(verifyIndex);
+    expect(packIndex).toBeGreaterThan(verifyIndex);
+    expect(checksumIndex).toBeGreaterThan(packIndex);
+    expect(publishIndex).toBeGreaterThan(checksumIndex);
   });
 });

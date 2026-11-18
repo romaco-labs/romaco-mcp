@@ -183,7 +183,7 @@ export const marketSummarySchema = z.object({
     macd_histogram: z.number().nullable(),
     divergences: z.object({
       count: z.number(),
-      by_kind: z.record(z.number()),
+      by_kind: z.record(z.string(), z.number()),
       recent: z.array(z.object({
         kind: z.enum(['bullish', 'bearish', 'hidden_bullish', 'hidden_bearish']),
         indicator: z.enum(['rsi', 'macd']),
@@ -600,7 +600,7 @@ export const listDrawingTemplatesDataSchema = z.object({
 
 export const listPanesDataSchema = z.object({
   chartId: z.string().min(1),
-  panes: z.array(z.record(z.unknown())),
+  panes: z.array(z.record(z.string(), z.unknown())),
 }).strict();
 
 export const snapshotDataSchema = z.object({
@@ -646,7 +646,7 @@ export const removeAlertDataSchema = z.object({
 export const indicatorValuesDataSchema = z.object({
   format: z.enum(['concise', 'full']),
   indicatorId: z.string().min(1),
-  values: z.record(z.unknown()),
+  values: z.record(z.string(), z.unknown()),
 }).strict();
 
 const liveChartIdentitySchema = z.object({

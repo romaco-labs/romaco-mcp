@@ -10,6 +10,13 @@ npx @romaco/mcp
 
 ---
 
+## What's new in v0.1.0
+
+- Node.js 22 or later. Pair with Charts 2.x for authenticated chart writes.
+- All 27 tools expose structured output. Filter template discovery by category or search words.
+- Analyze an exact dataset ID without switching other workflows' active dataset.
+- Optional research studies use closed bars and preserve data provenance. The forecasting models remain experimental.
+
 ## Philosophy
 
 Romaco MCP is **compression-first**. Tools return features and decisions, not raw OHLCV. Most default tool payloads stay under **2 KB**; `romaco_analyze_market` is the deliberate exception at **2.4–4.1 KB** across the eight recorded 400-bar fixtures. Large payloads such as snapshots, visible-candle arrays, and all-bar indicator series are **gated** behind `acknowledgeHighTokenCost: true`. Full raw chart-state export is disabled until an explicitly authorized host contract exists.
@@ -60,7 +67,7 @@ That's it. The MCP server fetches yfinance data (with disk cache + cookie/crumb 
 
 ### Live chart control (optional)
 
-Use [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md) to choose the browser host. Charts 1.0.3–1.0.4 supports the loopback compatibility bridge and does not accept the `security` prop. Use the paired example below only once your Charts build exposes that prop and a compatible bridge protocol. Headless analysis works with either version.
+Use Charts 2.x with MCP 0.1.0 for paired chart writes. [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md) explains the required State V2 identity and the behavior of older hosts. Headless analysis only needs MCP.
 
 ```tsx
 import { TradingTerminal, McpBridge, type TradingTerminalRef } from 'romaco-charts/react';
@@ -358,7 +365,7 @@ before it can become callable. No automatic network fallback exists today.
 
 ## Requirements
 
-- Node.js >= 20
+- Node.js >= 22. Tested on Node 22 and 24.
 - For chart reads: a `romaco-charts` host exposing `<McpBridge />`
 - For chart writes in this candidate: authenticated protocol V2, full four-field identity, and
   `chartStateVersion:2`. Check the exact candidate tarballs before adopting the paired workflow.

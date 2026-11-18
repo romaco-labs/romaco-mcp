@@ -4,8 +4,8 @@ Headless analysis does not require `romaco-charts`. Live reads can use legacy
 hosts. Every live write requires authenticated bridge protocol V2, complete
 `chartId + symbol + timeframe + datasetId`, and `chartStateVersion:2`.
 
-The published 0.0.6 release supports compatibility writes with Charts 1.0.3 and
-1.0.4. This candidate requires pairing and full State V2 identity for writes.
+MCP 0.0.6 supported compatibility writes with Charts 1.0.3 and
+1.0.4. MCP 0.1.0 requires Charts 2.x, pairing and full State V2 identity for writes.
 
 Approval tokens are MCP-side capabilities. They never bypass host
 `actionPolicy`; host authorization remains an independent second barrier.
@@ -94,14 +94,14 @@ approval, MCP sends one `removeAlert` action per approved ID with
 drift fails before writes; partial apply reports successful and failed IDs and
 requires fresh preview/approval for remaining alerts.
 
-## Published client matrix
+## MCP 0.1.0 client matrix
 
 | Charts version | Headless MCP | Live chart | Pairing |
 | --- | --- | --- | --- |
 | No Charts installed | Supported | Requires a host | Not applicable |
 | 1.0.2 or earlier | Supported | Legacy host reads only | Protocol v1 |
-| 1.0.3–1.0.4 | Supported | Local compatibility bridge with chart identity | Protocol v1. No `security` prop |
-| Charts V2 candidate | Supported | Verify against the exact candidate tarballs before adopting | Candidate exposes protocol v2 and `security` |
+| Charts 1.0.3–1.0.4 | Supported in a separate MCP install | Legacy host reads only | Protocol v1 |
+| Charts 2.x | Supported | Reads and authorized writes | Paired protocol V2 and `security` |
 
 Use an authenticated paired host for production integrations. Until an exact paired combination is verified for your application, use headless analysis for production and reserve the loopback compatibility bridge for local evaluation.
 
