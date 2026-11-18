@@ -15,13 +15,16 @@ export function registerListTemplates(
     'romaco_list_templates',
     {
       description:
-        'List every drawing template available in romaco-charts, with category and required point count. ' +
+        'List drawing templates with category and required point count. Filter by category or descriptive words to keep the response small. ' +
         'Use this BEFORE romaco_add_drawing to choose a valid drawingType and know how many anchor points it expects.',
-      inputSchema: z.object({}),
+      inputSchema: z.object({
+        category: z.string().trim().min(1).max(40).optional().describe('Exact category such as fibonacci, structure, or annotation.'),
+        query: z.string().trim().min(1).max(100).optional().describe('Search words matched against template name, category, and description.'),
+      }),
       dataSchema: listDrawingTemplatesDataSchema,
     },
-    async () => {
-      const result = useCase.execute();
+    async (filter) => {
+      const result = useCase.execute(filter);
       const templates = result.templates.map((template) => ({
         name: template.name,
         category: template.category,

@@ -11,7 +11,7 @@ export class TemplateDiscoveryModel {
         toolCalls: [{
           id: 'list-drawing-templates',
           name: 'romaco_list_templates',
-          arguments: {},
+          arguments: { category: 'fibonacci' },
         }],
       };
     }

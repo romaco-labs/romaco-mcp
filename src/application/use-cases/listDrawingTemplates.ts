@@ -12,10 +12,15 @@ export interface ListDrawingTemplatesResult {
   templates: readonly DrawingTemplateDescriptor[];
 }
 
+interface ListDrawingTemplatesFilter {
+  category?: string;
+  query?: string;
+}
+
 export class ListDrawingTemplatesUseCase {
   constructor(private readonly catalog: DrawingTemplateDiscoveryPort) {}
 
-  execute(): ListDrawingTemplatesResult {
+  execute(filter: ListDrawingTemplatesFilter = {}): ListDrawingTemplatesResult {
     const templates = this.catalog.list().map((template) => ({ ...template }));
     const names = new Set<string>();
     for (const template of templates) {
@@ -32,10 +37,18 @@ export class ListDrawingTemplatesUseCase {
       }
       names.add(normalized);
     }
+    const category = filter.category?.trim().toLowerCase();
+    const terms = filter.query?.trim().toLowerCase().split(/\s+/).filter(Boolean) ?? [];
+    const matches = templates.filter(template => {
+      if (category && template.category.toLowerCase() !== category) return false;
+      const words = template.name.replace(/([a-z])([A-Z])/g, '$1 $2');
+      const searchable = `${template.name} ${words} ${template.category} ${template.description}`.toLowerCase();
+      return terms.every(term => searchable.includes(term));
+    });
     return {
       catalogVersion: DRAWING_TEMPLATE_CATALOG_VERSION,
-      count: templates.length,
-      templates,
+      count: matches.length,
+      templates: matches,
     };
   }
 }

@@ -41,6 +41,13 @@ try {
       taskSuccessRate: report.taskSuccessRate,
       successNumerator: report.passed,
       successDenominator: report.executed,
+      failures: report.results.filter(result => result.status === 'failed' || result.status === 'harness_error')
+        .map(result => ({
+          taskId: result.taskId,
+          status: result.status,
+          ...(result.reason ? { reason: result.reason } : {}),
+          failedGraders: result.grades.filter(grade => !grade.passed).map(grade => grade.graderId),
+        })),
       note: 'Success rate covers runnable tasks only; planned tasks are excluded and reported separately.',
       error: error.message,
     }, null, 2)}\n`);

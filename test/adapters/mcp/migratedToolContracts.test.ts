@@ -223,6 +223,19 @@ describe('hex-migrated MCP output contracts', () => {
     expect(new Set(legacy.map((template: any) => template.name)).size).toBe(legacy.length);
   });
 
+  it('narrows discovery by category and descriptive words in both result formats', async () => {
+    const response = await harness.callTool('romaco_list_templates', {
+      category: 'FIBONACCI',
+      query: 'fib retracement',
+    });
+    expect(response.isError).toBe(false);
+    const legacy = JSON.parse(response.text);
+    expect(legacy).toEqual([expect.objectContaining({ name: 'fibRetracement', points: 2 })]);
+    expect(response.raw.structuredContent).toMatchObject({
+      status: 'ok', data: { count: 1, templates: legacy },
+    });
+  });
+
   it('advertises outputSchema for every migrated tool covered here', async () => {
     const tools = await harness.client.listTools();
     for (const name of [
