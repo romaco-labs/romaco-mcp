@@ -11,7 +11,7 @@ import { annotateDataSchema } from '../outputSchemas.js';
 function mapAnnotateError(error: unknown): ApplicationError {
   if (error instanceof ApplicationError) return error;
   const message = error instanceof Error ? error.message : String(error);
-  if (/chart shows/i.test(message)) {
+  if (/chart shows|chart identity does not match/i.test(message)) {
     return new ApplicationError('CHART_CONTEXT_MISMATCH', message, {
       recovery: {
         action: 'match_chart_identity',
@@ -71,21 +71,28 @@ export function registerAnnotate(
     {
       description:
         'Atomically draw an exact stored thesis artifact on a matching live chart. ' +
-        'Pass analysisId returned by romaco_thesis for explicit correlation. ' +
+        'Pass analysisId for explicit correlation and expectedChartId to scope the approval to one chart. ' +
         'First call without approvalToken returns a one-time confirmation challenge and performs zero writes. ' +
         'After explicit user approval, retry with returned analysisId and approvalToken. ' +
         'Fails closed on stale analysis, Pro/local drift, symbol mismatch, timeframe mismatch, or host rejection.',
       inputSchema: z.object({
         analysisId: z.string().min(1).optional(),
+        expectedChartId: z.string().trim().min(1).max(256).optional(),
         approvalToken: z.string().min(32).optional(),
       }),
       dataSchema: annotateDataSchema,
     },
-    async ({ analysisId, approvalToken }) => {
+    async ({ analysisId, expectedChartId, approvalToken }) => {
       try {
         const artifact = await resolveThesis.resolve(analysisId);
-        const scope: ApprovalScope = { action: 'romaco_annotate', resourceId: artifact.analysisId };
+        const scope: ApprovalScope = {
+          action: 'romaco_annotate',
+          resourceId: expectedChartId === undefined
+            ? artifact.analysisId
+            : JSON.stringify([artifact.analysisId, expectedChartId]),
+        };
         if (!approvalToken) {
+          if (expectedChartId !== undefined) await useCase.validateTarget(artifact.datasetId, expectedChartId);
           const challenge = approvals.issue(scope);
           throw new ApplicationError('APPROVAL_REQUIRED', 'Explicit user approval is required before annotation.', {
             recovery: {
@@ -93,6 +100,7 @@ export function registerAnnotate(
               instruction: 'Ask the user to approve this exact analysis, then retry with analysisId and approvalToken.',
               parameters: {
                 analysisId: artifact.analysisId,
+                ...(expectedChartId === undefined ? {} : { expectedChartId, datasetId: artifact.datasetId }),
                 approvalToken: challenge.token,
                 expiresAt: challenge.expiresAt,
               },
@@ -109,7 +117,7 @@ export function registerAnnotate(
             },
           });
         }
-        const result = await useCase.execute(artifact.analysisId);
+        const result = await useCase.execute(artifact.analysisId, expectedChartId);
         const thesis = result.artifact.thesis;
         const setup = thesis.setup;
         const setupText = setup

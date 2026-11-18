@@ -2,7 +2,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { ApplicationError } from '../../../../application/errors.js';
 import type { LoadDatasetUseCase } from '../../../../application/use-cases/loadDataset.js';
-import type { MarketDataSource, Timeframe } from '../../../../domain/dataset/model.js';
+import {
+  createDatasetId,
+  type MarketDataSource,
+  type Timeframe,
+} from '../../../../domain/dataset/model.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
 import { describeDataset, loadDatasetDataSchema, TIMEFRAMES } from '../outputSchemas.js';
@@ -21,8 +25,11 @@ export function registerLoadDataset(
       description:
         'Load an identified OHLCV dataset. The default activates it for legacy workflows. ' +
         'Set activate=false to load a separate dataset and analyze it by ID without changing the active session. ' +
-        'Returns datasetId for explicit workflow correlation. Failed loads preserve previous active state.',
+        'Pass a coordinated datasetId for a live chart. Returns datasetId for explicit workflow correlation. Failed loads preserve previous active state.',
       inputSchema: z.object({
+        datasetId: z.string().trim().min(1).max(256).optional().describe(
+          'Externally coordinated chart dataset identity. Reuse is rejected if OHLCV content differs.',
+        ),
         source: z.enum(SOURCES).describe(
           '"yfinance" = Yahoo Finance. "raw" = pass rawCandles.',
         ),
@@ -41,9 +48,10 @@ export function registerLoadDataset(
       }),
       dataSchema: loadDatasetDataSchema,
     },
-    async ({ source, symbol, timeframe, lookback, rawCandles, activate = true }) => {
+    async ({ datasetId, source, symbol, timeframe, lookback, rawCandles, activate = true }) => {
       try {
         const request = {
+          ...(datasetId ? { datasetId: createDatasetId(datasetId) } : {}),
           source: source as MarketDataSource,
           symbol,
           timeframe: timeframe as Timeframe,

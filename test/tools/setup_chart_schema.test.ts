@@ -22,6 +22,7 @@ describe('romaco_setup_chart — rawCandles support (B1)', () => {
 
     const schema = tool!.inputSchema as { properties?: Record<string, { type?: string }> };
     expect(schema.properties).toBeTruthy();
+    expect(schema.properties!.datasetId?.type).toBe('string');
     expect(schema.properties!.rawCandles).toBeTruthy();
     expect(schema.properties!.rawCandles.type).toBe('array');
   });

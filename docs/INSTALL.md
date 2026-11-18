@@ -94,7 +94,7 @@ Beyond headless analysis, the agent can drive a **live** browser chart — add i
 
 **Requirements**
 
-- `romaco-charts >= 1.0.0-beta.6`
+- A `romaco-charts` release exposing State V2 identity and `chartStateVersion:2`
 - The bridge talks to the MCP server over **WebSocket port 7399** (configurable — see below)
 
 Mount `<McpBridge />` next to your `<TradingTerminal />` and pass it the terminal's ref:
@@ -106,17 +106,21 @@ import { TradingTerminal, McpBridge, type TradingTerminalRef } from 'romaco-char
 export function Terminal() {
   const chartRef = useRef<TradingTerminalRef | null>(null);
   const bridgeToken = getBridgeTokenFromRuntime();
+  const identity = {
+    chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: sharedDatasetId,
+  };
 
   return (
     <>
-      <TradingTerminal ref={chartRef} symbol="AAPL" />
-      <McpBridge chartRef={chartRef} security={{ mode: 'paired', token: bridgeToken }} />
+      <TradingTerminal ref={chartRef} symbol="AAPL" identity={identity} />
+      <McpBridge chartId={identity.chartId} chartRef={chartRef} security={{ mode: 'paired', token: bridgeToken }} />
     </>
   );
 }
 ```
 
-With the bridge connected, the chart-bridge tools become live. If the bridge is not mounted, those tools simply have nothing to talk to — the headless tools keep working regardless.
+`sharedDatasetId` must name the same candle dataset in chart and MCP workflow.
+Missing/mismatched identity or capability blocks writes; headless tools keep working.
 
 Four high-impact tools are intentionally two-step:
 

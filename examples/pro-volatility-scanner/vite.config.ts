@@ -1,12 +1,9 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
-import path from 'node:path';
 import YahooFinance from 'yahoo-finance2';
 
-// This scanner consumes `romaco-charts` as a package (via the file:../..
-// dependency) — exactly like a user who ran `npm i romaco-charts`. There is NO
-// source alias, so run `npm run build` at the repo root once so dist/ exists.
-const root = path.resolve(__dirname, '../..');
+// Resolve romaco-charts only from node_modules so build tests the installed
+// State V2 tarball rather than either repository's local dist declarations.
 
 // Yahoo requires a cookie/crumb handshake — raw fetches get 429'd at the edge.
 // yahoo-finance2 (the same library @romaco/mcp uses) handles it, so the chart
@@ -64,7 +61,5 @@ export default defineConfig({
   server: {
     // Distinct port from ai-analyst-demo (5173) so both can run side-by-side.
     port: 5174,
-    // The symlinked package lives in the parent monorepo tree (dist/, dist/wasm/).
-    fs: { allow: [root] },
   },
 });

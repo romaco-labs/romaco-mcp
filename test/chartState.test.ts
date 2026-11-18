@@ -2,11 +2,14 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { ChartStateJournal, chartState } from '../src/chartState.js';
 import { createChartId } from '../src/domain/chart/model.js';
 import { LegacyChartJournal } from '../src/bootstrap/LegacyChartJournal.js';
+import { createDatasetId } from '../src/domain/dataset/model.js';
+
+const DATASET_AAPL = createDatasetId('dataset-aapl');
 
 afterEach(() => chartState.clear());
 
 const AAPL_DAILY = {
-  chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+  chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const, datasetId: DATASET_AAPL,
 };
 
 describe('ChartStateJournal — recordIndicator', () => {
@@ -64,7 +67,7 @@ describe('ChartStateJournal — drawings & alerts', () => {
 
   it('stores complete chart identity for identity-aware drawings and alerts', () => {
     const identity = {
-      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const, datasetId: DATASET_AAPL,
     };
     chartState.recordDrawing(
       { action: 'addDrawing', drawingType: 'horizontalLine', points: [{ timestamp: 1, price: 10 }] },
@@ -78,7 +81,7 @@ describe('ChartStateJournal — drawings & alerts', () => {
 
   it('stores application group replacement as one complete bridge command', () => {
     const identity = {
-      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const, datasetId: DATASET_AAPL,
     };
     new LegacyChartJournal().replaceDrawingGroup(
       'romaco-mcp/thesis',
@@ -101,7 +104,7 @@ describe('ChartStateJournal — drawings & alerts', () => {
         action: 'replaceAgentDrawingGroup',
         groupId: 'romaco-mcp/thesis',
         idempotencyKey: 'analysis_1:primary:thesis-v1',
-        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       },
     });
   });
@@ -125,6 +128,7 @@ describe('ChartStateJournal — drawings & alerts', () => {
   it('removes a drawing group only from exact chart identity', () => {
     const other = {
       chartId: createChartId('secondary'), symbol: 'MSFT', timeframe: '1h' as const,
+      datasetId: createDatasetId('dataset-msft'),
     };
     const action = {
       action: 'addDrawing' as const,
@@ -153,7 +157,7 @@ describe('ChartStateJournal — snapshot isolation', () => {
   it('increments only structural revision, never resource-id binds', () => {
     const state = new ChartStateJournal();
     const identity = {
-      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const, datasetId: DATASET_AAPL,
     };
     const action = { action: 'addIndicator' as const, indicatorType: 'RSI', params: [14] };
     expect(state.structuralRevision()).toBe(0);
@@ -181,7 +185,7 @@ describe('ChartStateJournal — snapshot isolation', () => {
       action: 'replaceAgentDrawingGroup' as const,
       groupId: 'romaco-mcp/thesis',
       idempotencyKey: 'v1',
-      expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+      expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       drawings: [],
     };
     state.replaceDrawingGroup(group, AAPL_DAILY);

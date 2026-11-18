@@ -206,6 +206,18 @@
     "budget": { "maxToolCalls": 4, "maxResultBytes": 12000, "maxDurationMs": 3500 }
   },
   {
+    "id": "S06_reconnect_dataset_scope",
+    "split": "dev",
+    "category": "state-recovery",
+    "status": "runnable",
+    "prompt": "Reconnect the same AAPL daily chart to a newly loaded dataset and prove old desired indicators never replay across dataset identity.",
+    "oracleWorkflow": "reconnect-dataset-scope",
+    "fixtureRefs": ["chart-aapl", "reconnect-dataset-mismatch"],
+    "graderRefs": ["state-v2-reconnect", "identity", "trace", "budget"],
+    "expectedOutcomes": ["all non-dataset identity fields match", "datasetId mismatch skips replay", "zero chart writes and desired state stays attributable"],
+    "budget": { "maxToolCalls": 2, "maxResultBytes": 9000, "maxDurationMs": 2500 }
+  },
+  {
     "id": "A01_annotate_approval",
     "split": "dev",
     "category": "approval",

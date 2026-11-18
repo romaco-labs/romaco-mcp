@@ -8,6 +8,9 @@ import { analyzeSession } from '../../src/compression/analyze.js';
 import { createChartId } from '../../src/domain/chart/model.js';
 import { uptrendCandles } from '../compression/fixtures.js';
 import { SerializedActiveSessionActivation } from '../../src/application/use-cases/serializedActiveSessionActivation.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
+
+const DATASET_ID = createDatasetId('dataset_1');
 
 const candles = uptrendCandles(220, 100, 0.6);
 const visibleCandles = [
@@ -34,7 +37,7 @@ async function fixture(chartOverrides: Partial<ChartPort> = {}) {
     isConnected: () => true,
     getIdentity: vi.fn(),
     getContext: vi.fn(async () => ({
-      identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d' },
+      identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d', datasetId: DATASET_ID },
       visibleCandles,
     })),
     execute: vi.fn(async () => ({ success: true })),
@@ -93,12 +96,12 @@ describe('AnnotateThesisUseCase', () => {
   it('fails before replacement on symbol or timeframe mismatch', async () => {
     const context = await fixture({
       getContext: vi.fn(async () => ({
-        identity: { chartId: createChartId('primary'), symbol: 'MSFT', timeframe: '1h' },
+        identity: { chartId: createChartId('primary'), symbol: 'MSFT', timeframe: '1h', datasetId: DATASET_ID },
         visibleCandles,
       })),
     });
 
-    await expect(context.useCase.execute()).rejects.toThrow(/chart shows/i);
+    await expect(context.useCase.execute()).rejects.toThrow(/chart identity/i);
     expect(context.chart.replaceDrawingGroup).not.toHaveBeenCalled();
     expect(context.replaceDrawingGroup).not.toHaveBeenCalled();
   });
@@ -138,15 +141,15 @@ describe('AnnotateThesisUseCase', () => {
   it('keeps same-view retries stable and changes key when viewport anchors change', async () => {
     const getContext = vi.fn()
       .mockResolvedValueOnce({
-        identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d' },
+        identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d', datasetId: DATASET_ID },
         visibleCandles,
       })
       .mockResolvedValueOnce({
-        identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d' },
+        identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d', datasetId: DATASET_ID },
         visibleCandles,
       })
       .mockResolvedValueOnce({
-        identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d' },
+        identity: { chartId: createChartId('primary'), symbol: 'TEST', timeframe: '1d', datasetId: DATASET_ID },
         visibleCandles: visibleCandles.map((candle) => ({
           ...candle,
           timestamp: candle.timestamp + 86_400_000,

@@ -1,10 +1,10 @@
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerGetChartContext } from './tools/get_chart_context.js';
-import { registerGetVisibleCandles } from './tools/get_visible_candles.js';
+import { registerGetVisibleCandles } from './adapters/inbound/mcp/tools/getVisibleCandles.js';
 import { registerAddIndicator } from './tools/add_indicator.js';
 import { registerAddDrawing } from './adapters/inbound/mcp/tools/addDrawing.js';
-import { registerSetZoom } from './tools/set_zoom.js';
+import { registerSetZoom } from './adapters/inbound/mcp/tools/chartView.js';
 import { registerAddAlert } from './tools/add_alert.js';
 import { registerRemoveAlert } from './tools/remove_alert.js';
 import { registerClearAlerts } from './adapters/inbound/mcp/tools/clearAlerts.js';
@@ -17,15 +17,15 @@ import { registerAnalyzeMarket } from './adapters/inbound/mcp/tools/analyzeMarke
 import { registerThesis } from './tools/thesis.js';
 import { registerThesisBatch } from './tools/thesis_batch.js';
 import { registerAnnotate } from './adapters/inbound/mcp/tools/annotateThesis.js';
-import { registerDrawPattern } from './tools/draw_pattern.js';
-import { registerFindLevels } from './tools/find_levels.js';
+import { registerDrawPattern } from './adapters/inbound/mcp/tools/drawPattern.js';
+import { registerFindLevels } from './adapters/inbound/mcp/tools/findLevels.js';
 import { registerDetectPatterns } from './tools/detect_patterns.js';
 import { registerSetupChart } from './tools/setup_chart.js';
 import { registerCalculatePositionSize } from './tools/calculate_position_size.js';
-import { registerListTemplates } from './tools/list_templates.js';
+import { registerListTemplates } from './adapters/inbound/mcp/tools/listDrawingTemplates.js';
 import { registerListPanes } from './tools/list_panes.js';
 import { registerGetIndicatorValues } from './tools/get_indicator_values.js';
-import { registerGoToTimestamp } from './tools/go_to_timestamp.js';
+import { registerGoToTimestamp } from './adapters/inbound/mcp/tools/chartView.js';
 import { createProductionRuntime, type ApplicationRuntime } from './bootstrap/runtime.js';
 import { decorateServerWithToolCatalog } from './adapters/inbound/mcp/catalogDecorator.js';
 import type { ToolTelemetrySink } from './adapters/inbound/mcp/telemetry.js';
@@ -61,10 +61,10 @@ export function createServer(
 
   // Browser-bridge tools (require <McpBridge /> in user's app)
   registerGetChartContext(server, runtime.chart, contractOptions);
-  registerGetVisibleCandles(server);
+  registerGetVisibleCandles(server, runtime.getVisibleCandles, contractOptions);
   registerAddIndicator(server, runtime.chart, runtime.journal, contractOptions);
   registerAddDrawing(server, runtime.addDrawing, contractOptions);
-  registerSetZoom(server);       // also registers romaco_reset_view
+  registerSetZoom(server, runtime.chartView, contractOptions); // also registers romaco_reset_view
   registerAddAlert(server, runtime.chart, runtime.journal, contractOptions);
   registerRemoveAlert(server, runtime.chart, runtime.journal, contractOptions);
   registerClearAlerts(server, runtime.clearAlerts, runtime.approvals, contractOptions);
@@ -86,10 +86,10 @@ export function createServer(
   // Living Annotations — Phase 0 unlock
   registerListPanes(server, runtime.chart, contractOptions);
   registerGetIndicatorValues(server, runtime.chart, contractOptions);
-  registerGoToTimestamp(server);
+  registerGoToTimestamp(server, runtime.chartView, contractOptions);
 
   // Headless data + analysis tools (no browser required)
-  registerListTemplates(server);
+  registerListTemplates(server, runtime.listDrawingTemplates, contractOptions);
   registerSetupChart(
     server,
     runtime.setupChart,
@@ -111,8 +111,8 @@ export function createServer(
     runtime.approvals,
     contractOptions,
   );
-  registerDrawPattern(server, runtime.chart);
-  registerFindLevels(server);
+  registerDrawPattern(server, runtime.drawPattern, contractOptions);
+  registerFindLevels(server, runtime.findLevels, contractOptions);
   registerDetectPatterns(server, runtime.resolveThesis, contractOptions);
   registerCalculatePositionSize(server, undefined, contractOptions);
 

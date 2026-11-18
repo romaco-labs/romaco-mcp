@@ -1,7 +1,11 @@
 import { composeMarketSummary } from '../../compression/summary.js';
 import type { MarketSummary } from '../../compression/types.js';
-import type { ChartIdentity } from '../../domain/chart/model.js';
-import type { DatasetRecord, MarketDataSource, Timeframe } from '../../domain/dataset/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartIdentity,
+  type ChartIdentityV2,
+} from '../../domain/chart/model.js';
+import type { DatasetId, DatasetRecord, MarketDataSource, Timeframe } from '../../domain/dataset/model.js';
 import type { Candle } from '../../compression/types.js';
 import type { ChartPort } from '../ports/chart.js';
 import type { ChartJournalPort } from '../ports/chartJournal.js';
@@ -9,6 +13,7 @@ import type { ChartPresetCatalog } from '../ports/chartPresetCatalog.js';
 import type { LoadDatasetUseCase } from './loadDataset.js';
 
 export interface SetupChartRequest {
+  datasetId?: DatasetId;
   symbol: string;
   presetName?: string;
   timeframe?: Timeframe;
@@ -47,6 +52,7 @@ export class SetupChartUseCase {
     const preset = this.presets.get(request.presetName ?? 'institutional');
     const timeframe = request.timeframe ?? preset.defaultTimeframe;
     const dataset = await this.loader.execute({
+      ...(request.datasetId ? { datasetId: request.datasetId } : {}),
       source: request.source ?? 'yfinance',
       symbol: request.symbol,
       timeframe,
@@ -62,9 +68,9 @@ export class SetupChartUseCase {
       return { dataset, summary, presetName: preset.name, liveStatus: 'disconnected', indicators: [] };
     }
 
-    let identity: ChartIdentity;
+    let identity: ChartIdentityV2;
     try {
-      identity = await this.chart.getIdentity();
+      identity = requireChartIdentityV2(await this.chart.getIdentity(), 'Setup chart identity');
     } catch (error) {
       return {
         dataset,
@@ -75,7 +81,11 @@ export class SetupChartUseCase {
         liveError: error instanceof Error ? error.message : String(error),
       };
     }
-    if (identity.symbol !== dataset.symbol || identity.timeframe !== dataset.timeframe) {
+    if (
+      identity.symbol !== dataset.symbol
+      || identity.timeframe !== dataset.timeframe
+      || identity.datasetId !== dataset.datasetId
+    ) {
       return {
         dataset,
         summary,

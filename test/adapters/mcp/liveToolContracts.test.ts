@@ -6,14 +6,21 @@ import { registerAnnotate } from '../../../src/adapters/inbound/mcp/tools/annota
 import { registerGetChartContext } from '../../../src/adapters/inbound/mcp/tools/getChartContext.js';
 import { registerListPanes } from '../../../src/adapters/inbound/mcp/tools/listPanes.js';
 import { registerCaptureSnapshot } from '../../../src/adapters/inbound/mcp/tools/captureSnapshot.js';
+import { registerGetVisibleCandles } from '../../../src/adapters/inbound/mcp/tools/getVisibleCandles.js';
 import { registerAddIndicator } from '../../../src/adapters/inbound/mcp/tools/addIndicator.js';
 import { registerGetIndicatorValues } from '../../../src/adapters/inbound/mcp/tools/getIndicatorValues.js';
+import {
+  registerGoToTimestamp,
+  registerSetZoom,
+} from '../../../src/adapters/inbound/mcp/tools/chartView.js';
 import type { AnnotateThesisUseCase } from '../../../src/application/use-cases/annotateThesis.js';
 import type { ChartPort } from '../../../src/application/ports/chart.js';
 import { createAnalysisId } from '../../../src/domain/analysis/model.js';
 import { createChartId } from '../../../src/domain/chart/model.js';
 import { createDatasetId } from '../../../src/domain/dataset/model.js';
 import { InMemoryApprovalStore } from '../../../src/adapters/outbound/security/InMemoryApprovalStore.js';
+import { ChartViewUseCase } from '../../../src/application/use-cases/chartView.js';
+import { GetVisibleCandlesUseCase } from '../../../src/application/use-cases/getVisibleCandles.js';
 
 const identity = {
   chartId: createChartId('chart_aapl'),
@@ -28,6 +35,10 @@ function chart(): ChartPort {
     getIdentity: async () => identity,
     getContext: async () => ({
       identity,
+      visibleCandles: [
+        { timestamp: 1_700_000_000, open: 100, high: 102, low: 99, close: 101, volume: 1_000 },
+        { timestamp: 1_700_003_600, open: 101, high: 104, low: 100, close: 103, volume: 1_200 },
+      ],
       raw: {
         symbol: 'AAPL',
         resolution: '1d',
@@ -49,6 +60,14 @@ function chart(): ChartPort {
         return {
           success: true,
           data: { id: 'rsi-14', name: 'RSI', params: [14], series: [{ key: 'value', values: [45, 55] }] },
+        };
+      }
+      if (command.action === 'zoomIn') return { success: true, data: { zoomLevel: 2.5 } };
+      if (command.action === 'resetView') return { success: true, data: { zoomLevel: 1 } };
+      if (command.action === 'goToTimestamp') {
+        return {
+          success: true,
+          data: { mode: 'replay', barIndex: 7, actualTimestamp: command.timestamp + 1_000 },
         };
       }
       return { success: true };
@@ -92,11 +111,14 @@ describe('live hex MCP output contracts', () => {
     registerGetChartContext(server, chartPort);
     registerListPanes(server, chartPort);
     registerCaptureSnapshot(server, chartPort);
+    registerGetVisibleCandles(server, new GetVisibleCandlesUseCase(chartPort));
     registerAddIndicator(server, chartPort, {
       recordIndicator: () => {},
       replaceDrawingGroup: () => {},
     });
     registerGetIndicatorValues(server, chartPort);
+    registerSetZoom(server, new ChartViewUseCase(chartPort));
+    registerGoToTimestamp(server, new ChartViewUseCase(chartPort));
     registerAnnotate(server, {
       execute: async () => ({
         artifact,
@@ -161,6 +183,38 @@ describe('live hex MCP output contracts', () => {
     });
   });
 
+  it('returns concise visible-candle summary and explicitly gated raw candles', async () => {
+    const concise = await client.callTool({
+      name: 'romaco_get_visible_candles',
+      arguments: {},
+    });
+    expect(concise.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        format: 'concise',
+        chartId: 'chart_aapl',
+        identity: { datasetId: 'dataset_aapl' },
+        candles: { count: 2, first_ts: 1_700_000_000, last_ts: 1_700_003_600 },
+      },
+    });
+
+    const full = await client.callTool({
+      name: 'romaco_get_visible_candles',
+      arguments: { acknowledgeHighTokenCost: true },
+    });
+    expect(full.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        format: 'full',
+        chartId: 'chart_aapl',
+        candles: [
+          { timestamp: 1_700_000_000, close: 101 },
+          { timestamp: 1_700_003_600, close: 103 },
+        ],
+      },
+    });
+  });
+
   it('gates snapshots and returns image once with compact integrity metadata', async () => {
     const gated = await client.callTool({
       name: 'romaco_capture_snapshot',
@@ -216,6 +270,60 @@ describe('live hex MCP output contracts', () => {
     });
   });
 
+  it('returns exact identity and resulting zoom for zoom and reset', async () => {
+    const zoom = await client.callTool({
+      name: 'romaco_set_zoom',
+      arguments: { direction: 'in', factor: 2 },
+    });
+    expect(zoom.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'text', text: 'Zoomed in' }),
+    ]));
+    expect(zoom.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        chartId: 'chart_aapl',
+        datasetId: 'dataset_aapl',
+        direction: 'in',
+        factor: 2,
+        zoomLevel: 2.5,
+      },
+    });
+
+    const reset = await client.callTool({ name: 'romaco_reset_view', arguments: {} });
+    expect(reset.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'text', text: 'View reset to auto-fit' }),
+    ]));
+    expect(reset.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        chartId: 'chart_aapl',
+        datasetId: 'dataset_aapl',
+        reset: true,
+        zoomLevel: 1,
+      },
+    });
+  });
+
+  it('returns requested and actual replay timestamps with exact identity', async () => {
+    const result = await client.callTool({
+      name: 'romaco_go_to_timestamp',
+      arguments: { timestamp: 1_700_000_000_000 },
+    });
+    expect(result.content).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: 'text', text: expect.stringContaining('Chart moved to timestamp') }),
+    ]));
+    expect(result.structuredContent).toMatchObject({
+      status: 'ok',
+      data: {
+        chartId: 'chart_aapl',
+        datasetId: 'dataset_aapl',
+        targetTimestamp: 1_700_000_000_000,
+        actualTimestamp: 1_700_000_001_000,
+        mode: 'replay',
+      },
+    });
+  });
+
   it('returns analysis/chart/resource identities for an atomic annotation', async () => {
     const challenge = await client.callTool({
       name: 'romaco_annotate',
@@ -259,6 +367,7 @@ describe('live hex MCP output contracts', () => {
     const tools = await client.listTools();
     for (const name of [
       'romaco_get_chart_context',
+      'romaco_get_visible_candles',
       'romaco_list_panes',
       'romaco_capture_snapshot',
       'romaco_add_indicator',

@@ -14,12 +14,12 @@ export const EVAL_CATEGORIES = [
 ];
 
 export const EXPECTED_EVAL_COUNTS = {
-  total: 28,
-  splits: { dev: 20, heldout: 8 },
+  total: 30,
+  splits: { dev: 21, heldout: 9 },
   categories: {
     headless: 10,
     live: 8,
-    'state-recovery': 5,
+    'state-recovery': 7,
     approval: 3,
     degraded: 2,
   },

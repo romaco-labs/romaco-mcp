@@ -109,6 +109,7 @@ function identityGrader(task, trial) {
         entry.identity.chartId !== 'chart_aapl'
         || entry.identity.symbol !== 'AAPL'
         || entry.identity.timeframe !== '1d'
+        || entry.identity.datasetId !== 'fixture:real-aapl'
       )
       || trial.facts.reconcile.skippedIdentity !== 2
     ) {
@@ -141,17 +142,85 @@ function identityGrader(task, trial) {
   }
   if (task.id === 'L07_pattern_replace') {
     const replacements = trial.chartCalls.filter((call) => call.operation === 'replaceDrawingGroup');
+    const datasetId = structured(trial.facts.setup).data.dataset.datasetId;
     const invalid = replacements.find((call) =>
       call.operation === 'replaceDrawingGroup'
       && (
         call.command.expectedIdentity?.chartId !== 'chart_aapl'
         || call.command.expectedIdentity?.symbol !== 'AAPL'
         || call.command.expectedIdentity?.timeframe !== '1h'
+        || call.command.expectedIdentity?.datasetId !== datasetId
       )
     );
     if (invalid || replacements.length !== 2) return fail('pattern replacement lost exact chart identity');
   }
   return pass('identity references remain correlated');
+}
+
+function stateV2ReconnectGrader(task, trial) {
+  const facts = trial.facts;
+  const zeroWrites = facts.writesAfterReconnect === facts.writesBeforeReconnect;
+  const desiredUnchanged = JSON.stringify(facts.desiredAfter) === JSON.stringify(facts.desiredBefore);
+  if (!zeroWrites || !desiredUnchanged) {
+    return fail('incompatible reconnect wrote chart state or changed desired state');
+  }
+
+  if (task.id === 'S01_reconnect_symbol_scope') {
+    const before = facts.initialIdentity;
+    const after = facts.replacementIdentity;
+    if (
+      before.chartId !== 'chart_aapl'
+      || before.symbol !== 'AAPL'
+      || before.timeframe !== '1d'
+      || before.datasetId !== 'fixture:real-aapl'
+      || after.chartId !== 'chart_tsla'
+      || after.symbol !== 'TSLA'
+      || after.timeframe !== '1d'
+      || after.datasetId !== 'fixture:real-tsla'
+      || facts.reconcile.status !== 'reconciled'
+      || facts.reconcile.applied !== 0
+      || facts.reconcile.skippedIdentity !== 2
+    ) {
+      return fail('symbol reconnect did not preserve full identity isolation');
+    }
+    return pass('symbol reconnect preserves full identity and performs zero writes');
+  }
+
+  if (task.id === 'S06_reconnect_dataset_scope') {
+    const before = facts.initialIdentity;
+    const after = facts.replacementIdentity;
+    if (
+      before.chartId !== after.chartId
+      || before.symbol !== after.symbol
+      || before.timeframe !== after.timeframe
+      || before.datasetId === after.datasetId
+      || before.datasetId !== 'fixture:real-aapl'
+      || after.datasetId !== 'fixture:real-aapl-reloaded'
+      || facts.reconcile.status !== 'reconciled'
+      || facts.reconcile.applied !== 0
+      || facts.reconcile.skippedIdentity !== 1
+    ) {
+      return fail('same-view dataset reconnect escaped exact dataset binding');
+    }
+    return pass('dataset mismatch skips replay and performs zero writes');
+  }
+
+  if (task.id === 'S07_legacy_capability_block') {
+    if (
+      facts.capabilities !== null
+      || facts.identity.chartId !== 'chart_aapl'
+      || facts.identity.symbol !== 'AAPL'
+      || facts.identity.timeframe !== '1d'
+      || facts.identity.datasetId !== 'fixture:real-aapl'
+      || facts.reconcile.status !== 'not-ready'
+      || !facts.reconcile.notReadyReason?.includes('chartStateVersion 2')
+    ) {
+      return fail('legacy host did not fail closed on missing state v2 capability');
+    }
+    return pass('legacy host capability fails closed with zero writes');
+  }
+
+  return fail(`state v2 reconnect grader has no oracle for ${task.id}`);
 }
 
 function terminalStateGrader(task, trial) {
@@ -580,5 +649,6 @@ export const DETERMINISTIC_GRADERS = new Map([
   ['budget', budgetGrader],
   ['tool-policy', toolPolicyGrader],
   ['identity', identityGrader],
+  ['state-v2-reconnect', stateV2ReconnectGrader],
   ['recovery', recoveryGrader],
 ]);

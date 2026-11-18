@@ -27,14 +27,22 @@ export class InMemoryDatasetRepository implements DatasetRepository {
   constructor(private readonly createId: RepositoryIdFactory = randomUUID) {}
 
   async save(draft: DatasetDraft): Promise<DatasetRecord> {
-    const datasetId = createDatasetId(`dataset_${this.createId()}`);
-    const candles = Object.freeze([...draft.candles]);
+    const datasetId = draft.datasetId ?? createDatasetId(`dataset_${this.createId()}`);
+    const candles = Object.freeze(draft.candles.map(candle => Object.freeze({ ...candle })));
     const hash = createHash('sha256').update(canonicalDatasetContent({ ...draft, candles })).digest('hex');
+    const datasetHash = `sha256:${hash}`;
+    const existing = this.records.get(datasetId);
+    if (existing) {
+      if (existing.provenance.datasetHash !== datasetHash) {
+        throw new Error(`DatasetId ${datasetId} is already bound to different market data.`);
+      }
+      return existing;
+    }
     const record: DatasetRecord = Object.freeze({
       ...draft,
       datasetId,
       candles,
-      provenance: freezeProvenance(describeProvenance({ ...draft, candles }, `sha256:${hash}`)),
+      provenance: freezeProvenance(describeProvenance({ ...draft, candles }, datasetHash)),
     });
     this.records.set(datasetId, record);
     return record;

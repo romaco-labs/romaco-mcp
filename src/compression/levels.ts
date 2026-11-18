@@ -1,4 +1,4 @@
-import type { Candle, LevelDetail, LevelsSummary } from './types.js';
+import type { Candle, DetailedLevelsSummary, LevelDetail, LevelsSummary } from './types.js';
 import { findCandleSwings } from './pivots.js';
 import { atr } from './volatility.js';
 import { MIN_VOLUME_COVERAGE } from './minimums.js';
@@ -157,10 +157,18 @@ const LEVEL_FULL_TOUCHES = 5;
  */
 export function findLevels(
   candles: Candle[],
+  opts: { maxClusters?: number; withDetail: true },
+): DetailedLevelsSummary;
+export function findLevels(
+  candles: Candle[],
+  opts?: { maxClusters?: number; withDetail?: false },
+): LevelsSummary;
+export function findLevels(
+  candles: Candle[],
   opts: { maxClusters?: number; withDetail?: boolean } = {},
 ): LevelsSummary {
   if (candles.length === 0) {
-    return { support: [], resistance: [], ...NO_VOLUME_LEVELS };
+    return { support: [], resistance: [], ...NO_VOLUME_LEVELS, ...(opts.withDetail ? { detail: { support: [], resistance: [] } } : {}) };
   }
 
   const k = opts.maxClusters ?? 6;

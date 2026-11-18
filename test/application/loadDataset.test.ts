@@ -7,6 +7,7 @@ import type { MarketDataPort } from '../../src/application/ports/marketData.js';
 import type { MarketSummary } from '../../src/compression/types.js';
 import type { TradeThesis } from '../../src/compression/thesis.js';
 import { SerializedActiveSessionActivation } from '../../src/application/use-cases/serializedActiveSessionActivation.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 
 const candles = [{ timestamp: 1, open: 10, high: 12, low: 9, close: 11, volume: 100 }];
 
@@ -46,6 +47,29 @@ describe('LoadDatasetUseCase', () => {
     expect(await datasets.getActive()).toBe(loaded);
     expect(await analyses.getActive()).toBeNull();
     expect(replace).toHaveBeenCalledWith(loaded);
+  });
+
+  it('preserves an externally coordinated dataset identity', async () => {
+    const datasets = new InMemoryDatasetRepository(() => 'must-not-be-used');
+    const analyses = new InMemoryAnalysisRepository(() => 'analysis');
+    const marketData: MarketDataPort = {
+      load: vi.fn(async () => ({
+        source: 'raw', symbol: 'AAPL', timeframe: '1d', candles, fetchedAt: 2,
+      })),
+    };
+    const useCase = new LoadDatasetUseCase(
+      marketData,
+      datasets,
+      new SerializedActiveSessionActivation(datasets, analyses, { replace: vi.fn() }),
+    );
+    const datasetId = createDatasetId('shared-aapl-dataset');
+
+    const loaded = await useCase.execute({
+      datasetId, source: 'raw', symbol: 'AAPL', timeframe: '1d', rawCandles: candles,
+    });
+
+    expect(loaded.datasetId).toBe(datasetId);
+    expect(marketData.load).toHaveBeenCalledWith(expect.objectContaining({ datasetId }));
   });
 
   it('preserves active dataset, analysis, and projection when loading fails', async () => {

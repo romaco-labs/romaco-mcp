@@ -84,6 +84,7 @@ export function registerClearAlerts(
               chartId: plan.identity.chartId,
               symbol: plan.identity.symbol,
               timeframe: plan.identity.timeframe,
+              datasetId: plan.identity.datasetId,
               alertIds: [],
               removedCount: 0,
               scope: 'current-chart-alerts' as const,
@@ -93,7 +94,7 @@ export function registerClearAlerts(
               chartId: plan.identity.chartId,
               symbol: plan.identity.symbol,
               timeframe: plan.identity.timeframe,
-              ...(plan.identity.datasetId ? { datasetId: plan.identity.datasetId } : {}),
+              datasetId: plan.identity.datasetId,
             },
           };
         }
@@ -115,6 +116,7 @@ export function registerClearAlerts(
                   chartId: plan.identity.chartId,
                   symbol: plan.identity.symbol,
                   timeframe: plan.identity.timeframe,
+                  datasetId: plan.identity.datasetId,
                   alerts: plan.alerts.map((alert) => ({ ...alert })),
                   alertCount: plan.alerts.length,
                   scope: 'current-chart-alerts',
@@ -156,6 +158,7 @@ export function registerClearAlerts(
             chartId: result.identity.chartId,
             symbol: result.identity.symbol,
             timeframe: result.identity.timeframe,
+            datasetId: result.identity.datasetId,
             alertIds: [...result.removedAlertIds],
             removedCount: result.removedCount,
             scope: 'current-chart-alerts' as const,
@@ -165,7 +168,7 @@ export function registerClearAlerts(
             chartId: result.identity.chartId,
             symbol: result.identity.symbol,
             timeframe: result.identity.timeframe,
-            ...(result.identity.datasetId ? { datasetId: result.identity.datasetId } : {}),
+            datasetId: result.identity.datasetId,
           },
         };
       } catch (error) {

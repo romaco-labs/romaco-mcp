@@ -6,15 +6,12 @@ import type {
   ReplayableChartCommand,
 } from '../application/ports/chartDesiredState.js';
 import type { ChartPresetIndicator } from '../application/ports/chartPresetCatalog.js';
-import type { ChartIdentity } from '../domain/chart/model.js';
+import type { ChartIdentity, ChartIdentityV2 } from '../domain/chart/model.js';
 import type { ChartCommand } from '../domain/chart/model.js';
 import { ChartStateJournal, chartState } from '../chartState.js';
 
-function hasReplayIdentity(identity: ChartIdentity | undefined): identity is ChartIdentity & {
-  symbol: string;
-  timeframe: NonNullable<ChartIdentity['timeframe']>;
-} {
-  return Boolean(identity?.chartId && identity.symbol && identity.timeframe);
+function hasReplayIdentity(identity: ChartIdentity | undefined): identity is ChartIdentityV2 {
+  return Boolean(identity?.chartId && identity.symbol && identity.timeframe && identity.datasetId);
 }
 
 export class LegacyChartJournal implements ChartJournalPort, ChartDrawingJournalPort, ChartDesiredStatePort {
@@ -47,8 +44,8 @@ export class LegacyChartJournal implements ChartJournalPort, ChartDrawingJournal
     idempotencyKey: string,
     resourceIds: readonly string[] = [],
   ): void {
-    if (!identity.symbol || !identity.timeframe) {
-      throw new Error('Drawing journal identity requires chartId, symbol, and timeframe.');
+    if (!identity.symbol || !identity.timeframe || !identity.datasetId) {
+      throw new Error('Drawing journal identity requires chartId, symbol, timeframe, and datasetId.');
     }
     this.state.replaceDrawingGroup({
       action: 'replaceAgentDrawingGroup',
@@ -58,6 +55,7 @@ export class LegacyChartJournal implements ChartJournalPort, ChartDrawingJournal
         chartId: identity.chartId,
         symbol: identity.symbol,
         resolution: identity.timeframe,
+        datasetId: identity.datasetId,
       },
       drawings: drawings.map(({ drawingType, points, label, style, paneId }) => ({
         drawingType,

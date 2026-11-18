@@ -10,6 +10,15 @@ function realCandles(symbol) {
   return JSON.parse(readFileSync(path.join(REPO_ROOT, `test/fixtures/real/${symbol}_1d_400.json`), 'utf8'));
 }
 
+function referencedFixture({ task, manifest }, fixtureId) {
+  if (!task.fixtureRefs.includes(fixtureId)) {
+    throw new Error(`Task ${task.id} does not reference fixture ${fixtureId}.`);
+  }
+  const fixture = manifest.fixtures.find((candidate) => candidate.id === fixtureId);
+  if (!fixture) throw new Error(`Unknown fixture ${fixtureId}.`);
+  return JSON.parse(readFileSync(path.join(manifest.repoRoot, fixture.file), 'utf8'));
+}
+
 function flatCandles(count = 120) {
   return Array.from({ length: count }, (_, index) => {
     const close = 100 + (index % 2 === 0 ? 0.01 : -0.01);
@@ -43,14 +52,24 @@ function headShouldersCandles() {
 
 function disconnectedChart(symbol = 'AAPL', timeframe = '1d') {
   return new FakeChartPort({
-    identity: { chartId: `chart_${symbol.toLowerCase()}`, symbol, timeframe },
+    identity: {
+      chartId: `chart_${symbol.toLowerCase()}`,
+      symbol,
+      timeframe,
+      datasetId: `fixture:real-${symbol.toLowerCase()}`,
+    },
     connected: false,
   });
 }
 
 function connectedChart(symbol, timeframe, candles, extra = {}) {
   return new FakeChartPort({
-    identity: { chartId: `chart_${symbol.toLowerCase()}`, symbol, timeframe },
+    identity: {
+      chartId: `chart_${symbol.toLowerCase()}`,
+      symbol,
+      timeframe,
+      datasetId: `fixture:real-${symbol.toLowerCase()}`,
+    },
     connected: true,
     visibleCandles: candles,
     rawContext: {
@@ -261,7 +280,8 @@ async function l01() {
   const candles = realCandles('AAPL');
   return runWithHarness({
     chart: connectedChart('AAPL', '1d', candles),
-    execute: async ({ harness }) => {
+    execute: async ({ harness, chart }) => {
+      chart.identity.datasetId = 'dataset_eval_1';
       const setup = await harness.callTool('romaco_setup_chart', {
         symbol: 'AAPL', preset: 'institutional', timeframe: '1d', source: 'raw', rawCandles: candles,
       });
@@ -340,10 +360,11 @@ async function l05() {
   const userDrawing = { id: 'user_1', owner: 'user', groupId: null, type: 'trendline' };
   return runWithHarness({
     chart: connectedChart('AAPL', '1d', candles, { drawings: [userDrawing] }),
-    execute: async ({ harness }) => {
+    execute: async ({ harness, chart }) => {
       const setup = await harness.callTool('romaco_setup_chart', {
         symbol: 'AAPL', preset: 'clean', timeframe: '1d', source: 'raw', rawCandles: candles,
       });
+      chart.identity.datasetId = structured(setup).data.dataset.datasetId;
       const analysisId = structured(setup).data.analysisId;
       const firstApproval = await approvedAnnotate(harness, analysisId);
       const retryApproval = await approvedAnnotate(harness, analysisId);
@@ -365,10 +386,11 @@ async function s04() {
   const userDrawing = { id: 'user_1', owner: 'user', groupId: null, type: 'trendline' };
   return runWithHarness({
     chart: connectedChart('AAPL', '1d', candles, { drawings: [userDrawing] }),
-    execute: async ({ harness }) => {
+    execute: async ({ harness, chart }) => {
       const setup = await harness.callTool('romaco_setup_chart', {
         symbol: 'AAPL', preset: 'clean', timeframe: '1d', source: 'raw', rawCandles: candles,
       });
+      chart.identity.datasetId = structured(setup).data.dataset.datasetId;
       const analysisId = structured(setup).data.analysisId;
       const approval = await approvedAnnotate(harness, analysisId);
       return {
@@ -400,8 +422,14 @@ async function s01() {
         price: aapl.at(-1).close,
         direction: 'above',
       });
+      const initialIdentity = structuredClone(chart.identity);
       const desiredBefore = journal.snapshot();
-      chart.identity = { chartId: 'chart_tsla', symbol: 'TSLA', timeframe: '1d' };
+      chart.identity = {
+        chartId: 'chart_tsla',
+        symbol: 'TSLA',
+        timeframe: '1d',
+        datasetId: 'fixture:real-tsla',
+      };
       chart.visibleCandles = structuredClone(tsla);
       chart.drawings = [];
       chart.indicators = [];
@@ -416,6 +444,8 @@ async function s01() {
       return {
         drawing,
         alert,
+        initialIdentity,
+        replacementIdentity: structuredClone(chart.identity),
         desiredBefore,
         desiredAfter: journal.snapshot(),
         reconcile,
@@ -499,6 +529,107 @@ async function s03() {
   });
 }
 
+async function s06(context) {
+  const scenario = referencedFixture(context, 'reconnect-dataset-mismatch');
+  const initial = scenario.initialChart;
+  const replacement = scenario.replacementChart;
+  const candles = realCandles('AAPL').slice(-120);
+  return runWithHarness({
+    chart: connectedChart(initial.symbol, initial.timeframe, candles, {
+      identity: {
+        chartId: initial.chartId,
+        symbol: initial.symbol,
+        timeframe: initial.timeframe,
+        datasetId: initial.datasetId,
+      },
+      capabilities: initial.chartStateVersion === 2 ? { chartStateVersion: 2 } : null,
+    }),
+    execute: async ({ harness, chart, runtime, journal }) => {
+      const added = await harness.callTool('romaco_add_indicator', {
+        indicatorType: 'RSI', params: [14],
+      });
+      const initialIdentity = structuredClone(chart.identity);
+      const desiredBefore = journal.snapshot();
+      chart.identity = {
+        chartId: replacement.chartId,
+        symbol: replacement.symbol,
+        timeframe: replacement.timeframe,
+        datasetId: replacement.datasetId,
+      };
+      chart.capabilities = replacement.chartStateVersion === 2 ? { chartStateVersion: 2 } : null;
+      chart.indicators = [];
+      const writesBeforeReconnect = chart.calls.filter(
+        (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+      ).length;
+      const reconcile = await runtime.reconcileChart.execute({ attempts: 1, delayMs: 0 });
+      const writesAfterReconnect = chart.calls.filter(
+        (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+      ).length;
+      return {
+        added,
+        initialIdentity,
+        replacementIdentity: structuredClone(chart.identity),
+        desiredBefore,
+        desiredAfter: journal.snapshot(),
+        reconcile,
+        writesBeforeReconnect,
+        writesAfterReconnect,
+        expectedWrites: scenario.expectedWrites,
+      };
+    },
+  });
+}
+
+async function s07(context) {
+  const scenario = referencedFixture(context, 'reconnect-legacy-capability');
+  const initial = scenario.initialChart;
+  const replacement = scenario.replacementChart;
+  const candles = realCandles('AAPL').slice(-120);
+  return runWithHarness({
+    chart: connectedChart(initial.symbol, initial.timeframe, candles, {
+      identity: {
+        chartId: initial.chartId,
+        symbol: initial.symbol,
+        timeframe: initial.timeframe,
+        datasetId: initial.datasetId,
+      },
+      capabilities: initial.chartStateVersion === 2 ? { chartStateVersion: 2 } : null,
+    }),
+    execute: async ({ harness, chart, runtime, journal }) => {
+      const added = await harness.callTool('romaco_add_indicator', {
+        indicatorType: 'RSI', params: [14],
+      });
+      const desiredBefore = journal.snapshot();
+      chart.indicators = [];
+      chart.identity = {
+        chartId: replacement.chartId,
+        symbol: replacement.symbol,
+        timeframe: replacement.timeframe,
+        datasetId: replacement.datasetId,
+      };
+      chart.capabilities = replacement.chartStateVersion === 2 ? { chartStateVersion: 2 } : null;
+      const writesBeforeReconnect = chart.calls.filter(
+        (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+      ).length;
+      const reconcile = await runtime.reconcileChart.execute({ attempts: 1, delayMs: 0 });
+      const writesAfterReconnect = chart.calls.filter(
+        (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+      ).length;
+      return {
+        added,
+        identity: structuredClone(chart.identity),
+        desiredBefore,
+        desiredAfter: journal.snapshot(),
+        capabilities: chart.capabilities,
+        reconcile,
+        writesBeforeReconnect,
+        writesAfterReconnect,
+        expectedWrites: scenario.expectedWrites,
+      };
+    },
+  });
+}
+
 async function l06() {
   const candles = realCandles('AAPL');
   return runWithHarness({
@@ -534,10 +665,11 @@ async function l07() {
   const userDrawing = { id: 'user_1', owner: 'user', groupId: null, type: 'trendline' };
   return runWithHarness({
     chart: connectedChart('AAPL', '1h', candles, { drawings: [userDrawing] }),
-    execute: async ({ harness }) => {
+    execute: async ({ harness, chart }) => {
       const setup = await harness.callTool('romaco_setup_chart', {
         symbol: 'AAPL', preset: 'clean', timeframe: '1h', source: 'raw', rawCandles: candles,
       });
+      chart.identity.datasetId = structured(setup).data.dataset.datasetId;
       const first = await harness.callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       const second = await harness.callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       return {
@@ -577,6 +709,7 @@ async function a01() {
       const setup = await harness.callTool('romaco_setup_chart', {
         symbol: 'AAPL', preset: 'clean', timeframe: '1d', source: 'raw', rawCandles: candles,
       });
+      chart.identity.datasetId = structured(setup).data.dataset.datasetId;
       const analysisId = structured(setup).data.analysisId;
       const beforeWrites = chart.calls.filter((call) => call.operation === 'replaceDrawingGroup').length;
       const challenge = await harness.callTool('romaco_annotate', { analysisId });
@@ -608,7 +741,12 @@ async function a01() {
 
 async function a02() {
   const candles = realCandles('AAPL').slice(-120);
-  const identity = { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d' };
+  const identity = {
+    chartId: 'chart_aapl',
+    symbol: 'AAPL',
+    timeframe: '1d',
+    datasetId: 'fixture:real-aapl',
+  };
   const groupId = 'romaco-mcp/thesis';
   const userDrawing = { id: 'user_1', owner: 'user', groupId: null, type: 'trendline' };
   const agentDrawings = [
@@ -765,6 +903,7 @@ async function d02() {
       const setup = await harness.callTool('romaco_setup_chart', {
         symbol: 'AAPL', preset: 'clean', timeframe: '1d', source: 'raw', rawCandles: candles,
       });
+      chart.identity.datasetId = structured(setup).data.dataset.datasetId;
       const analysisId = structured(setup).data.analysisId;
       const failedApproval = await approvedAnnotate(harness, analysisId);
       const stateAfterFailure = chart.state();
@@ -804,6 +943,8 @@ export const SUPPORTED_OFFLINE_TRIALS = new Map([
   ['reconnect-symbol-scope', s01],
   ['remove-indicator-reconnect', s02],
   ['remove-alert-reconnect', s03],
+  ['reconnect-dataset-scope', s06],
+  ['legacy-capability-block', s07],
   ['cross-symbol-hard-stop', l06],
   ['pattern-group-replace', l07],
   ['snapshot-gate', l08],

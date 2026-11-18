@@ -37,6 +37,15 @@ export interface BridgeExpectedIdentity {
   chartId: string;
   symbol: string;
   resolution: string;
+  datasetId: string;
+}
+
+export interface BridgeCapabilities {
+  chartStateVersion: 2;
+}
+
+export interface BridgeReadyBindingV2 extends BridgeExpectedIdentity {
+  capabilities: BridgeCapabilities;
 }
 
 type WithExpectedIdentity<T> = T extends unknown
@@ -88,7 +97,15 @@ export type BridgeServerMessage =
 export type BridgeClientMessage =
   | { type: 'bridge_hello'; supportedVersions: number[]; clientNonce: string }
   | { type: 'bridge_authenticate'; protocolVersion: 2; clientNonce: string; serverNonce: string; clientProof: string }
-  | { type: 'ready'; protocolVersion?: 2; chartId: string }
+  | {
+      type: 'ready';
+      protocolVersion?: 2;
+      chartId: string;
+      symbol?: string;
+      resolution?: string;
+      datasetId?: string;
+      capabilities?: { chartStateVersion?: number };
+    }
   | { type: 'action_result'; requestId: string; result: ActionResult }
   | { type: 'context_result'; requestId: string; context: unknown }
   | { type: 'snapshot_result'; requestId: string; dataUrl: string }

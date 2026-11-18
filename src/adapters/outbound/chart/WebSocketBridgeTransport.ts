@@ -2,8 +2,16 @@ import type { IncomingMessage } from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { createBridgeProof, createNonce, isCanonicalNonce, NonceReplayCache, verifyBridgeProof } from './bridgeAuth.js';
 import { BRIDGE_PROTOCOL_VERSION } from './bridgeProtocol.js';
-import type { ActionResult, BridgeAction, BridgeClientMessage, BridgeServerMessage, BridgeTransportConfig, PendingRequest } from './bridgeProtocol.js';
-import { MAX_CHART_TRANSFER_BYTES } from '../../../domain/chart/model.js';
+import type {
+  ActionResult,
+  BridgeAction,
+  BridgeClientMessage,
+  BridgeReadyBindingV2,
+  BridgeServerMessage,
+  BridgeTransportConfig,
+  PendingRequest,
+} from './bridgeProtocol.js';
+import { MAX_CHART_TRANSFER_BYTES, parseChartTimeframe } from '../../../domain/chart/model.js';
 
 const REQUEST_TIMEOUT_MS = 8_000;
 const REBIND_MS = 5_000;
@@ -27,6 +35,26 @@ function isReadyMessage(value: unknown, paired: boolean): value is Extract<Bridg
   if (!isRecord(value) || value.type !== 'ready') return false;
   if (typeof value.chartId !== 'string' || value.chartId.length === 0 || value.chartId.length > 256) return false;
   return paired ? value.protocolVersion === BRIDGE_PROTOCOL_VERSION : value.protocolVersion === undefined || value.protocolVersion === BRIDGE_PROTOCOL_VERSION;
+}
+
+function nonEmptyString(value: unknown, maxLength = 256): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.length <= maxLength;
+}
+
+function isStateV2ReadyMessage(
+  value: Extract<BridgeClientMessage, { type: 'ready' }>,
+): value is Extract<BridgeClientMessage, { type: 'ready' }> & {
+  symbol: string;
+  resolution: string;
+  datasetId: string;
+  capabilities: { chartStateVersion: 2 };
+} {
+  return value.protocolVersion === BRIDGE_PROTOCOL_VERSION
+    && nonEmptyString(value.chartId)
+    && nonEmptyString(value.symbol)
+    && parseChartTimeframe(value.resolution) !== undefined
+    && nonEmptyString(value.datasetId)
+    && value.capabilities?.chartStateVersion === 2;
 }
 
 export function isAllowedOrigin(origin: string | undefined, allowedOrigins: ReadonlySet<string>): boolean {
@@ -53,6 +81,7 @@ export class WebSocketBridgeTransport {
   private onReadyCb: (() => void) | null = null;
   private rebindTimer: ReturnType<typeof setTimeout> | null = null;
   private activeChartId: string | null = null;
+  private activeBinding: BridgeReadyBindingV2 | null = null;
 
   constructor(private readonly config: BridgeTransportConfig) {}
 
@@ -221,14 +250,22 @@ export class WebSocketBridgeTransport {
         this.closeProtocol(ws, 4400, 'ready required');
         return;
       }
+      if (!isStateV2ReadyMessage(message)) {
+        this.closeProtocol(ws, 4406, 'chart state v2 capability and full identity required');
+        return;
+      }
       state.phase = 'ready';
-      this.handleReady(message, ws);
+      this.handleReady(message, ws, true);
       return;
     }
 
     if (state.phase === 'ready') {
       if (isReadyMessage(message, true)) {
-        this.handleReady(message, ws);
+        if (!isStateV2ReadyMessage(message)) {
+          this.closeProtocol(ws, 4406, 'chart state v2 capability and full identity required');
+          return;
+        }
+        this.handleReady(message, ws, true);
         return;
       }
       this.handleResult(message, ws);
@@ -242,19 +279,32 @@ export class WebSocketBridgeTransport {
         return;
       }
       state.phase = 'ready';
-      this.handleReady(message, ws);
+      this.handleReady(message, ws, false);
       return;
     }
     if (isReadyMessage(message, false)) {
-      this.handleReady(message, ws);
+      this.handleReady(message, ws, false);
       return;
     }
     this.handleResult(message, ws);
   }
 
-  private handleReady(message: Extract<BridgeClientMessage, { type: 'ready' }>, ws: WebSocket): void {
+  private handleReady(
+    message: Extract<BridgeClientMessage, { type: 'ready' }>,
+    ws: WebSocket,
+    authenticatedV2: boolean,
+  ): void {
     this.adoptClient(ws);
     this.activeChartId = message.chartId;
+    this.activeBinding = authenticatedV2 && isStateV2ReadyMessage(message)
+      ? {
+          chartId: message.chartId,
+          symbol: message.symbol.trim().toUpperCase(),
+          resolution: message.resolution,
+          datasetId: message.datasetId.trim(),
+          capabilities: { chartStateVersion: 2 },
+        }
+      : null;
     console.error(`[romaco-mcp] Chart ready — chartId: ${message.chartId}`);
     if (this.onReadyCb) {
       const callback = this.onReadyCb;
@@ -289,6 +339,7 @@ export class WebSocketBridgeTransport {
     if (this.client === ws) {
       this.client = null;
       this.activeChartId = null;
+      this.activeBinding = null;
       console.error('[romaco-mcp] Browser chart disconnected');
     }
     for (const [id, pending] of this.pending) {
@@ -327,6 +378,10 @@ export class WebSocketBridgeTransport {
 
   get chartId(): string | null {
     return this.isConnected ? this.activeChartId : null;
+  }
+
+  get binding(): BridgeReadyBindingV2 | null {
+    return this.isConnected ? this.activeBinding : null;
   }
 
   private sendTo(ws: WebSocket, message: BridgeServerMessage): void {

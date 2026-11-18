@@ -1,8 +1,11 @@
 import { ApplicationError } from '../errors.js';
 import type { ChartPort } from '../ports/chart.js';
 import type { ChartDesiredStatePort } from '../ports/chartDesiredState.js';
-import type { ChartIdentity } from '../../domain/chart/model.js';
-import { withIdentityHint } from '../../domain/chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartIdentity,
+  type ChartIdentityV2,
+} from '../../domain/chart/model.js';
 
 export interface ClearableAlert {
   alertId: string;
@@ -11,10 +14,7 @@ export interface ClearableAlert {
 }
 
 export interface ClearAlertsPlan {
-  identity: ChartIdentity & {
-    symbol: string;
-    timeframe: NonNullable<ChartIdentity['timeframe']>;
-  };
+  identity: ChartIdentityV2;
   alerts: readonly ClearableAlert[];
   fingerprint: string;
 }
@@ -25,20 +25,22 @@ export interface ClearAlertsResult extends ClearAlertsPlan {
 }
 
 function exactIdentity(identity: ChartIdentity): ClearAlertsPlan['identity'] {
-  if (!identity.symbol || !identity.timeframe) {
+  try {
+    return requireChartIdentityV2(identity, 'Alert-clear identity');
+  } catch (cause) {
     throw new ApplicationError(
       'CHART_NOT_READY',
-      withIdentityHint('Clearing alerts requires exact chartId, symbol, and timeframe identity.', identity),
+      'Clearing alerts requires exact chartId, symbol, timeframe, and datasetId identity.',
       {
         retryable: true,
         recovery: {
           action: 'connect_chart',
-          instruction: 'Load a symbol and timeframe in the paired chart, then retry.',
+          instruction: 'Bind complete State V2 identity in the paired chart, then retry.',
         },
+        cause,
       },
     );
   }
-  return { ...identity, symbol: identity.symbol, timeframe: identity.timeframe };
 }
 
 function part(value: string | number | undefined): string {

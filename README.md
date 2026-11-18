@@ -69,16 +69,21 @@ import { useRef } from 'react';
 function App() {
   const ref = useRef<TradingTerminalRef | null>(null);
   const bridgeToken = getBridgeTokenFromRuntime();
+  const identity = {
+    chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: sharedDatasetId,
+  };
   return (
     <>
-      <TradingTerminal ref={ref} data={candles} symbol="AAPL" />
-      <McpBridge chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
+      <TradingTerminal ref={ref} data={candles} symbol="AAPL" identity={identity} />
+      <McpBridge chartId={identity.chartId} chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
     </>
   );
 }
 ```
 
-See [examples/pro-volatility-scanner](./examples/pro-volatility-scanner) for a complete setup. With `<McpBridge />` mounted, the chart-bridge tools (`add_indicator`, `add_drawing`, `add_alert`, `capture_snapshot`, …) become available. Atomic thesis/pattern annotation additionally requires the host action documented in [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md); older hosts fail closed instead of falling back to sequential drawing writes. `romaco_annotate` also uses a two-step, one-time confirmation challenge: its first call performs zero writes and returns `APPROVAL_REQUIRED`; retry only after the user approves the exact `analysisId`.
+`sharedDatasetId` must identify the same candle dataset on both sides. A matching
+symbol/timeframe is insufficient. Paired V2 writes fail closed when any identity
+field or `chartStateVersion:2` is missing. See [Chart bridge compatibility](./docs/CHART_BRIDGE_COMPATIBILITY.md).
 
 ### Data cache
 
@@ -206,10 +211,13 @@ import { TradingTerminal, McpBridge } from 'romaco-charts/react';
 function App() {
   const ref = useRef(null);
   const bridgeToken = getBridgeTokenFromRuntime();
+  const identity = {
+    chartId: 'primary', symbol: 'AAPL', resolution: '1h', datasetId: sharedDatasetId,
+  };
   return (
     <>
-      <TradingTerminal ref={ref} symbol="AAPL" timeframe="1h" datafeed={myDatafeed} />
-      <McpBridge chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
+      <TradingTerminal ref={ref} symbol="AAPL" datafeed={myDatafeed} identity={identity} />
+      <McpBridge chartId={identity.chartId} chartRef={ref} security={{ mode: 'paired', token: bridgeToken }} />
     </>
   );
 }
@@ -249,7 +257,7 @@ restart/crash does not provide durable exactly-once execution.
 
 ## Evaluation status
 
-`npm run eval:offline` validates 28 declared scenarios and currently executes 24
+`npm run eval:offline` validates 30 declared scenarios and currently executes 26
 deterministic MCP conformance workflows; 4 remain explicitly `planned`. Reported
 success rate uses executed runnable workflows as denominator and always reports
 planned work plus concrete blockers separately. Runnable failures or missing runnable workflow/grader
@@ -351,7 +359,9 @@ before it can become callable. No automatic network fallback exists today.
 ## Requirements
 
 - Node.js >= 20
-- For chart-bridge tools: romaco-charts >= 1.0.3 with `<McpBridge />` in your app. Older versions do not report the chart timeframe, so MCP refuses every chart write against them.
+- For chart reads: a `romaco-charts` host exposing `<McpBridge />`
+- For chart writes in this candidate: authenticated protocol V2, full four-field identity, and
+  `chartStateVersion:2`. Check the exact candidate tarballs before adopting the paired workflow.
 
 ---
 

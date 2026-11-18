@@ -13,6 +13,8 @@ export type Timeframe =
   | '1d' | '5d' | '1w' | '1mo' | '3mo';
 
 export interface DatasetDraft {
+  /** Optional externally coordinated identity; repository rejects conflicting reuse. */
+  datasetId?: DatasetId;
   source: MarketDataSource;
   symbol: string;
   timeframe: Timeframe;

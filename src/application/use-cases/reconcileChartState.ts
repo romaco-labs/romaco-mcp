@@ -11,9 +11,11 @@ import type {
   ChartContext,
   ChartDrawingState,
   ChartIdentity,
+  ChartIdentityV2,
   ChartIndicatorState,
   ReplaceDrawingGroupCommand,
 } from '../../domain/chart/model.js';
+import { isChartIdentityV2, sameChartIdentityV2 } from '../../domain/chart/model.js';
 
 const READY_RETRY_DELAY_MS = 1_500;
 const READY_RETRY_ATTEMPTS = 8;
@@ -44,11 +46,12 @@ const defaultDelay: Delay = (milliseconds) => new Promise((resolve) => {
 });
 
 function sameIdentity(expected: ChartIdentity, actual: ChartIdentity): boolean {
-  return expected.chartId === actual.chartId
-    && expected.symbol !== undefined
-    && expected.symbol === actual.symbol
-    && expected.timeframe !== undefined
-    && expected.timeframe === actual.timeframe;
+  if (!isChartIdentityV2(expected) || !isChartIdentityV2(actual)) return false;
+  return sameChartIdentityV2(expected, actual);
+}
+
+function requireReplayIdentity(identity: ChartIdentity): ChartIdentityV2 | null {
+  return isChartIdentityV2(identity) ? identity : null;
 }
 
 const numberEqual = (left: number, right: number): boolean => Math.abs(left - right) < 1e-9;
@@ -260,17 +263,25 @@ export class ReconcileChartStateUseCase {
         notReadyReason: lastError instanceof Error ? lastError.message : String(lastError),
       };
     }
-    if (!context.identity.symbol || !context.identity.timeframe) {
+    if (context.capabilities?.chartStateVersion !== 2) {
       return {
         ...this.result('not-ready'),
-        notReadyReason: 'chart identity is incomplete; symbol and timeframe are required',
+        notReadyReason: 'chart host does not advertise chartStateVersion 2',
+      };
+    }
+    const contextIdentity = requireReplayIdentity(context.identity);
+    if (!contextIdentity) {
+      return {
+        ...this.result('not-ready'),
+        notReadyReason:
+          'chart identity is incomplete; chartId, symbol, timeframe, and datasetId are required',
       };
     }
 
     const hadMatchingDebts = [...this.debts.values()].some((debt) => (
-      sameIdentity(debt.entry.identity, context!.identity)
+      sameIdentity(debt.entry.identity, contextIdentity)
     ));
-    const debtRetry = await this.retryCompensationDebts(context.identity);
+    const debtRetry = await this.retryCompensationDebts(contextIdentity);
     if (debtRetry.pending) {
       return { status: 'indeterminate', applied: 0, skippedIdentity: 0, failures: debtRetry.failures };
     }
@@ -278,6 +289,16 @@ export class ReconcileChartStateUseCase {
     if (hadMatchingDebts) {
       try {
         context = await this.chart.getContext({ includeCandles: false });
+        if (context.capabilities?.chartStateVersion !== 2) {
+          return {
+            ...this.result('not-ready'),
+            notReadyReason: 'chart host does not advertise chartStateVersion 2',
+          };
+        }
+        const refreshedIdentity = requireReplayIdentity(context.identity);
+        if (!refreshedIdentity || !sameIdentity(contextIdentity, refreshedIdentity)) {
+          return this.result('superseded');
+        }
       } catch (error) {
         return {
           ...this.result('not-ready'),
@@ -289,7 +310,10 @@ export class ReconcileChartStateUseCase {
     const latest = this.stableDesiredState();
     if (!latest) return this.result('superseded');
     if (stateSize(latest.snapshot) === 0) return this.result('empty');
-    return this.applyDesiredState(latest.snapshot, context, generation, latest.revision);
+    return this.applyDesiredState(latest.snapshot, {
+      ...context,
+      identity: contextIdentity,
+    }, generation, latest.revision);
   }
 
   private async applyDesiredState(

@@ -1,7 +1,7 @@
 # Offline evaluation contract
 
 This directory contains deterministic MCP conformance workflows, not a claim that
-all 28 scenarios execute an autonomous model today.
+all 30 scenarios execute an autonomous model today.
 
 - `runnable`: workflow and every referenced deterministic grader execute locally.
 - `planned`: scenario is specified but excluded from success-rate denominator.

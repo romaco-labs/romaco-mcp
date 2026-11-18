@@ -97,9 +97,9 @@ export function registerAddDrawing(
             },
             identity: {
               chartId: result.chartIdentity.chartId,
-              ...(result.chartIdentity.symbol ? { symbol: result.chartIdentity.symbol } : {}),
-              ...(result.chartIdentity.timeframe ? { timeframe: result.chartIdentity.timeframe } : {}),
-              ...(result.chartIdentity.datasetId ? { datasetId: result.chartIdentity.datasetId } : {}),
+              symbol: result.chartIdentity.symbol,
+              timeframe: result.chartIdentity.timeframe,
+              datasetId: result.chartIdentity.datasetId,
             },
           },
           // Preserve legacy compatibility text for clients that ignore structuredContent.

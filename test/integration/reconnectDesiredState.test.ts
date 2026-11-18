@@ -16,15 +16,22 @@ import type {
   ReplaceDrawingGroupCommand,
 } from '../../src/domain/chart/model.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 import { registerAddAlert } from '../../src/tools/add_alert.js';
 import { registerRemoveAlert } from '../../src/tools/remove_alert.js';
 import { registerRemoveIndicator } from '../../src/tools/remove_indicator.js';
 
 const AAPL: ChartIdentity = {
-  chartId: createChartId('chart-a'), symbol: 'AAPL', timeframe: '1d',
+  chartId: createChartId('chart-a'),
+  symbol: 'AAPL',
+  timeframe: '1d',
+  datasetId: createDatasetId('dataset-aapl-v1'),
 };
 const TSLA: ChartIdentity = {
-  chartId: createChartId('chart-b'), symbol: 'TSLA', timeframe: '1d',
+  chartId: createChartId('chart-b'),
+  symbol: 'TSLA',
+  timeframe: '1d',
+  datasetId: createDatasetId('dataset-tsla-v1'),
 };
 
 function structured(result: Awaited<ReturnType<Client['callTool']>>): any {
@@ -47,6 +54,7 @@ class FakeChart implements ChartPort {
   async getContext() {
     return {
       identity: this.identity,
+      capabilities: { chartStateVersion: 2 as const },
       totalCandles: 300,
       indicators: structuredClone(this.indicators),
       drawings: [],
@@ -170,6 +178,27 @@ describe('injected reconnect desired-state workflow', () => {
     expect(result).toMatchObject({ status: 'reconciled', applied: 0, skippedIdentity: 2 });
     expect(chart.writes).toEqual([]);
     expect(journal.snapshot().drawings[0].identity).toEqual(AAPL);
+    expect(journal.snapshot().alerts[0].identity).toEqual(AAPL);
+  });
+
+  it('writes nothing when reconnect matches chart, symbol, and timeframe but dataset changed', async () => {
+    const journal = new LegacyChartJournal(new ChartStateJournal());
+    journal.recordIndicator({ type: 'RSI', params: [14] }, AAPL, 'aapl-rsi');
+    journal.recordAlert(
+      { action: 'addAlert', price: 150, options: { direction: 'above' } },
+      AAPL,
+      'aapl-alert',
+    );
+    const chart = new FakeChart({
+      ...AAPL,
+      datasetId: createDatasetId('dataset-aapl-v2'),
+    });
+
+    const result = await new ReconcileChartStateUseCase(chart, journal).execute();
+
+    expect(result).toMatchObject({ status: 'reconciled', applied: 0, skippedIdentity: 2 });
+    expect(chart.writes).toEqual([]);
+    expect(journal.snapshot().indicators[0].identity).toEqual(AAPL);
     expect(journal.snapshot().alerts[0].identity).toEqual(AAPL);
   });
 });

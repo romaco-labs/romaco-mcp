@@ -5,6 +5,10 @@ import { InMemoryDatasetRepository } from '../../dist/adapters/outbound/persiste
 import { AnnotateThesisUseCase } from '../../dist/application/use-cases/annotateThesis.js';
 import { AnalyzeBatchUseCase } from '../../dist/application/use-cases/analyzeBatch.js';
 import { AddDrawingUseCase } from '../../dist/application/use-cases/addDrawing.js';
+import { DrawPatternUseCase } from '../../dist/application/use-cases/drawPattern.js';
+import { ChartViewUseCase } from '../../dist/application/use-cases/chartView.js';
+import { GetVisibleCandlesUseCase } from '../../dist/application/use-cases/getVisibleCandles.js';
+import { ListDrawingTemplatesUseCase } from '../../dist/application/use-cases/listDrawingTemplates.js';
 import { ClearAgentDrawingsUseCase } from '../../dist/application/use-cases/clearAgentDrawings.js';
 import { OpenPaperPositionUseCase } from '../../dist/application/use-cases/openPaperPosition.js';
 import { ReconcileChartStateUseCase } from '../../dist/application/use-cases/reconcileChartState.js';
@@ -31,6 +35,7 @@ class EvalActiveProjection {
     // tools finish their port migration. Mirror that public runtime boundary so
     // offline trials exercise the same MCP-visible state, not a private shortcut.
     session.setLastLoad({
+      datasetId: dataset.datasetId,
       source: dataset.source,
       symbol: dataset.symbol,
       timeframe: dataset.timeframe,
@@ -276,7 +281,12 @@ export function createEvalRuntime({ marketData, chart }) {
   );
   const setupChart = new SetupChartUseCase(loadDataset, chart, presets, journal);
   const annotateThesis = new AnnotateThesisUseCase(resolveThesis, datasets, chart, journal);
-  const addDrawing = new AddDrawingUseCase(chart, new LegacyDrawingTemplateCatalog(), journal);
+  const drawingTemplates = new LegacyDrawingTemplateCatalog();
+  const addDrawing = new AddDrawingUseCase(chart, drawingTemplates, journal);
+  const listDrawingTemplates = new ListDrawingTemplatesUseCase(drawingTemplates);
+  const drawPattern = new DrawPatternUseCase({ read: () => projection.active }, chart, journal);
+  const chartView = new ChartViewUseCase(chart);
+  const getVisibleCandles = new GetVisibleCandlesUseCase(chart);
   const clearAgentDrawings = new ClearAgentDrawingsUseCase(chart, journal);
   const openPaperPosition = new OpenPaperPositionUseCase(
     chart,
@@ -307,6 +317,10 @@ export function createEvalRuntime({ marketData, chart }) {
       journal,
       analyzeBatch,
       addDrawing,
+      drawPattern,
+      chartView,
+      getVisibleCandles,
+      listDrawingTemplates,
       clearAgentDrawings,
       openPaperPosition,
       reconcileChart,

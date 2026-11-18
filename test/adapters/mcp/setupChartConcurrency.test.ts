@@ -18,7 +18,9 @@ describe('romaco_setup_chart exact dataset correlation', () => {
     const aapl = candles(100);
     const tsla = candles(200);
     const chart = new FakeChartPort({
-      identity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d' },
+      identity: {
+        chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d', datasetId: 'dataset_eval_1',
+      },
       connected: true,
       visibleCandles: aapl,
     });
@@ -37,10 +39,12 @@ describe('romaco_setup_chart exact dataset correlation', () => {
     const harness = await createEvalMcpHarness({ runtime: built.runtime });
     try {
       const aaplSetupPromise = harness.callTool('romaco_setup_chart', {
+        datasetId: 'dataset_eval_1',
         symbol: 'AAPL', preset: 'institutional', timeframe: '1d', source: 'raw', rawCandles: aapl,
       });
       await indicatorBlocked;
       const tslaSetup = await harness.callTool('romaco_setup_chart', {
+        datasetId: 'dataset_eval_2',
         symbol: 'TSLA', preset: 'clean', timeframe: '1d', source: 'raw', rawCandles: tsla,
       });
       releaseIndicator();

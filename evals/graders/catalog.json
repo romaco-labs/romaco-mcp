@@ -50,6 +50,11 @@
     "description": "Check chartId, datasetId, analysisId, symbol, and timeframe bindings."
   },
   {
+    "id": "state-v2-reconnect",
+    "status": "runnable",
+    "description": "Require exact four-field reconnect identity, chartStateVersion 2 capability, unchanged desired state, and zero incompatible writes."
+  },
+  {
     "id": "recovery",
     "status": "runnable",
     "description": "Check stable error codes, retryability, and actionable recovery guidance."

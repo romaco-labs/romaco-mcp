@@ -16,7 +16,8 @@ server  -> browser bridge_challenge(protocolVersion=2, clientNonce,
 browser -> server  bridge_authenticate(protocolVersion=2, clientNonce,
                                        serverNonce, clientProof)
 server  -> browser bridge_authenticated(protocolVersion=2)
-browser -> server  ready(protocolVersion=2, chartId)
+browser -> server  ready(protocolVersion=2, chartId, symbol, resolution,
+                         datasetId, capabilities.chartStateVersion=2)
 ```
 
 Both nonces are 32 random bytes encoded canonical unpadded base64url. Server
@@ -56,8 +57,11 @@ clientProof: eSSyrGqO2-rl81b0t3lTw_clLjDM0roVvOuGZOZHH4A
 | `4408` | auth timeout |
 | `4409` | replayed client nonce |
 
-No chart socket adopts before authenticated `ready`. Responses resolve only
-requests owned by same socket.
+No chart socket adopts before authenticated, complete State V2 `ready`. Legacy
+clients cannot forge write eligibility. Before every mutation, server fetches a
+fresh context and requires nested identity to match ready binding plus
+`capabilities.chartStateVersion === 2`; browser revalidates same four expected
+identity fields immediately before mutation.
 
 ## Payload bound
 

@@ -3,20 +3,31 @@ import {
   normalizeOptionalChartSymbol,
   parseChartTimeframe,
   type ChartAlertState,
+  type ChartCapabilities,
   type ChartContext,
   type ChartDrawingState,
   type ChartIdentity,
   type ChartIndicatorState,
 } from '../../../domain/chart/model.js';
+import { createDatasetId } from '../../../domain/dataset/model.js';
 
 interface RawChartContext {
+  identity?: unknown;
+  capabilities?: unknown;
   symbol?: unknown;
   resolution?: unknown;
+  datasetId?: unknown;
   visibleCandles?: unknown;
   totalCandles?: unknown;
   existingIndicators?: unknown;
   existingDrawings?: unknown;
   alerts?: unknown;
+}
+
+function optionalRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined;
 }
 
 function finite(value: unknown): value is number {
@@ -139,11 +150,26 @@ function parseAlerts(value: unknown): ChartAlertState[] {
 
 export function mapChartIdentity(chartId: string, raw: unknown): ChartIdentity {
   const context = (raw ?? {}) as RawChartContext;
+  const nested = optionalRecord(context.identity);
+  if (nested?.chartId !== undefined && nested.chartId !== chartId) {
+    throw new Error(`Chart context identity mismatch: expected ${chartId}, got ${String(nested.chartId)}.`);
+  }
+  const rawDatasetId = nested?.datasetId ?? context.datasetId;
+  const datasetId = typeof rawDatasetId === 'string' && rawDatasetId.trim()
+    ? createDatasetId(rawDatasetId)
+    : undefined;
   return {
     chartId: createChartId(chartId),
-    symbol: normalizeOptionalChartSymbol(context.symbol),
-    timeframe: parseChartTimeframe(context.resolution),
+    symbol: normalizeOptionalChartSymbol(nested?.symbol ?? context.symbol),
+    timeframe: parseChartTimeframe(nested?.resolution ?? context.resolution),
+    datasetId,
   };
+}
+
+export function mapChartCapabilities(raw: unknown): ChartCapabilities | undefined {
+  const context = (raw ?? {}) as RawChartContext;
+  const capabilities = optionalRecord(context.capabilities);
+  return capabilities?.chartStateVersion === 2 ? { chartStateVersion: 2 } : undefined;
 }
 
 export function mapChartContext(chartId: string, raw: unknown): ChartContext {
@@ -153,6 +179,7 @@ export function mapChartContext(chartId: string, raw: unknown): ChartContext {
   }
   return {
     identity: mapChartIdentity(chartId, raw),
+    capabilities: mapChartCapabilities(raw),
     visibleCandles: parseVisibleCandles(context.visibleCandles),
     ...(context.totalCandles === undefined ? {} : { totalCandles: context.totalCandles as number }),
     indicators: parseIndicators(context.existingIndicators),
