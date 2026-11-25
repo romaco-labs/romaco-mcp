@@ -582,6 +582,7 @@ const viewportStudySchema = z.object({
   barCount: z.number().int().nonnegative(), timestampUnit: z.enum(['seconds', 'milliseconds']).nullable(),
   observedAt: z.string().datetime(), firstBarTimestamp: number.nullable(), lastBarTimestamp: number.nullable(),
   pattern: patternSchema.nullable(), levels: z.array(levelDetailSchema),
+  regression: z.object({ coordinate: z.literal('bar-index'), slopePerBar: number, r2: number }).strict().optional(),
   drawings: z.array(z.object({
     action: z.literal('addDrawing'), drawingType: z.string(), groupId: z.string().optional(),
     label: z.string().optional(), paneId: z.string().optional(),

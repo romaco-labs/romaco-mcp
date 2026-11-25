@@ -1,3 +1,4 @@
+import { linregXY } from '../compression/fit.js';
 import { findLevels } from '../compression/levels.js';
 import { detectPatterns, selectRecentPatterns } from '../compression/patterns.js';
 import { buildScanContext } from '../compression/scanContext.js';
@@ -14,8 +15,33 @@ export interface VisibleStudy {
   method: string;
   pattern: PatternHit | null;
   levels: LevelDetail[];
+  regression?: { coordinate: 'bar-index'; slopePerBar: number; r2: number };
   groupId: string;
   drawings: Drawing[];
+}
+
+function fitChannelEnvelope(candles: Candle[], result: VisibleStudy): void {
+  result.method = 'No recent qualifying channel pattern. Fit closes by candle index and enclose visible highs and lows with parallel bounds.';
+  if (candles.length < 5) return;
+  const fit = linregXY(candles.map((_, i) => i), candles.map(candle => candle.close));
+  const middle = (i: number) => fit.intercept + fit.slope * i;
+  let lower = Infinity;
+  let upper = -Infinity;
+  candles.forEach((candle, i) => {
+    lower = Math.min(lower, candle.low - middle(i));
+    upper = Math.max(upper, candle.high - middle(i));
+  });
+  if (upper <= lower) return;
+  const last = candles.length - 1;
+  result.regression = { coordinate: 'bar-index', slopePerBar: fit.slope, r2: fit.r2 };
+  result.drawings = [{
+    action: 'addDrawing', drawingType: 'parallelChannel', groupId: result.groupId, label: 'Regression envelope',
+    points: [
+      { timestamp: candles[0].timestamp, price: middle(0) + lower },
+      { timestamp: candles[last].timestamp, price: middle(last) + lower },
+      { timestamp: candles[last].timestamp, price: middle(last) + upper },
+    ],
+  }];
 }
 
 /** Browser-safe analysis of one exact visible candle sequence. Anchor times retain the input unit. */
@@ -46,6 +72,7 @@ export function computeVisibleStudy(study: ViewportStudy, bars: readonly Candle[
       const matches = recent.filter(hit => study === 'channel' ? hit.kind.startsWith('channel_') : hit.kind === study);
       result.pattern = matches.sort((a, b) => b.confidence - a.confidence)[0] ?? null;
       if (result.pattern) result.drawings = mapPatternToDrawings(result.pattern, 1, groupId);
+      else if (study === 'channel') fitChannelEnvelope(candles, result);
     }
   }
   return result;

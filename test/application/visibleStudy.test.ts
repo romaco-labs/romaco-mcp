@@ -47,3 +47,30 @@ describe('deterministic visible viewport studies', () => {
     await expect(prepareVisibleStudy({ ...input, candles: [...candles].reverse() }, 'cup_handle')).rejects.toMatchObject({ code: 'CHART_NOT_READY' });
   });
 });
+
+it('fits a descriptive channel by bar index across closed sessions when the pattern detector abstains', () => {
+  const closes = [100, 106, 101, 109, 102, 108];
+  const days = [1, 2, 3, 6, 7, 8];
+  const candles = closes.map((close, i) => ({
+    timestamp: Date.UTC(2026, 6, days[i]), open: close, high: close + 1, low: close - 2, close, volume: 100,
+  }));
+  const result = computeVisibleStudy('channel', candles);
+  expect(result.pattern).toBeNull();
+  expect(result.method).toContain('No recent qualifying channel pattern');
+  expect(result.regression?.coordinate).toBe('bar-index');
+  expect(result.regression?.r2).toBeGreaterThanOrEqual(0);
+  const [start, end, upper] = result.drawings[0].points;
+  expect(result.drawings[0].drawingType).toBe('parallelChannel');
+  expect(start.timestamp).toBe(candles[0].timestamp);
+  expect(end.timestamp).toBe(candles.at(-1)!.timestamp);
+  const slope = (end.price - start.price) / (candles.length - 1);
+  expect(result.regression?.slopePerBar).toBeCloseTo(slope);
+  for (const [i, candle] of candles.entries()) {
+    const bottom = start.price + slope * i;
+    expect(candle.low + 1e-8).toBeGreaterThanOrEqual(bottom);
+    expect(candle.high - 1e-8).toBeLessThanOrEqual(bottom + upper.price - end.price);
+  }
+  const flat = candles.map(c => ({ ...c, open: 100, close: 100, high: 100, low: 100 }));
+  expect(computeVisibleStudy('channel', flat).drawings).toEqual([]);
+  expect(computeVisibleStudy('channel', candles.slice(0, 3)).drawings).toEqual([]);
+});
