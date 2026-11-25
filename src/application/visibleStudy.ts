@@ -1,6 +1,7 @@
 import { linregXY } from '../compression/fit.js';
 import { findLevels } from '../compression/levels.js';
-import { detectPatterns, selectRecentPatterns } from '../compression/patterns.js';
+import { breachedSinceCompletion, detectHeadShoulders, detectPatterns, findSwings, selectRecentPatterns } from '../compression/patterns.js';
+import { detectCupHandle } from '../compression/cup.js';
 import { buildScanContext } from '../compression/scanContext.js';
 import type { Candle, LevelDetail, PatternHit } from '../compression/types.js';
 import type { ChartCommand } from '../domain/chart/model.js';
@@ -15,6 +16,8 @@ export interface VisibleStudy {
   method: string;
   pattern: PatternHit | null;
   levels: LevelDetail[];
+  /** Last observed bar used when the detector recognized this formation. */
+  asOf?: number;
   regression?: { coordinate: 'bar-index'; slopePerBar: number; r2: number };
   groupId: string;
   drawings: Drawing[];
@@ -44,6 +47,53 @@ function fitChannelEnvelope(candles: Candle[], result: VisibleStudy): void {
   }];
 }
 
+type Formation = 'cup_handle' | 'head_shoulders';
+
+function observedFormation(study: Formation, view: Candle[], result: VisibleStudy): void {
+  // First evaluate the actual viewport. For retrospective scans, replay up to 128
+  // preceding visible bars per close to bound cost and exclude future observations.
+  const minBars = study === 'cup_handle' ? 40 : 10;
+  result.method = 'Scan the visible candles, then replay earlier closes with up to 128 preceding visible bars. Report the latest qualifying as-of date and observed price anchors.';
+  if (!view.some(bar => bar.high > bar.low)) {
+    result.method = 'Pattern search requires observed intrabar highs and lows.';
+    return;
+  }
+  for (let end = view.length; end >= minBars; end--) {
+    const bars = end === view.length ? view : view.slice(Math.max(0, end - 128), end);
+    const asOf = bars[bars.length - 1].timestamp;
+    let matches: PatternHit[];
+    if (study === 'cup_handle') {
+      const ctx = buildScanContext(bars);
+      matches = detectCupHandle(bars, ctx.zigzag, ctx.lastAtr);
+    } else {
+      matches = detectHeadShoulders(findSwings(bars)).filter(hit => hit.kind === study);
+    }
+    const recent = selectRecentPatterns(matches, bars[0].timestamp, asOf)
+      .filter(hit => !breachedSinceCompletion(hit, bars));
+    const candidate = recent.sort((a, b) => b.confidence - a.confidence)[0];
+    if (!candidate) continue;
+
+    // Fitted curves and target projections are useful to the detector, but they
+    // aren't observed prices. This viewport study annotates the underlying bars.
+    const points = candidate.points.filter(p => p.role !== 'arc');
+    const pattern: PatternHit = { kind: candidate.kind, confidence: candidate.confidence, points };
+    result.asOf = asOf;
+    result.pattern = pattern;
+    result.drawings = mapPatternToDrawings(pattern, 1, result.groupId);
+    if (study === 'cup_handle') {
+      const left = points.find(p => p.role === 'left_rim')!;
+      const right = points.find(p => p.role === 'right_rim')!;
+      const lows = bars.filter(c => c.timestamp > left.ts && c.timestamp < right.ts)
+        .map(c => ({ timestamp: c.timestamp, price: c.low }));
+      result.drawings.unshift({ action: 'addDrawing', groupId: result.groupId, drawingType: 'path',
+        label: 'Cup rims and observed lows', points: [
+          { timestamp: left.ts, price: left.price }, ...lows, { timestamp: right.ts, price: right.price },
+        ] });
+    }
+    return;
+  }
+}
+
 /** Browser-safe analysis of one exact visible candle sequence. Anchor times retain the input unit. */
 export function computeVisibleStudy(study: ViewportStudy, bars: readonly Candle[]): VisibleStudy {
   const candles = [...bars];
@@ -65,6 +115,8 @@ export function computeVisibleStudy(study: ViewportStudy, bars: readonly Candle[
         points: [pivots[1], pivots[0]].map(pivot => ({ timestamp: pivot.ts, price: pivot.price })),
       });
     }
+  } else if (study === 'cup_handle' || study === 'head_shoulders') {
+    observedFormation(study, candles, result);
   } else {
     result.method = 'Highest-scoring qualifying pattern with a structural anchor in the last quarter of the visible time window. Confidence is a heuristic score.';
     if (candles.length > 0) {

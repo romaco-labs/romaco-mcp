@@ -16,6 +16,19 @@ describe('deterministic visible viewport studies', () => {
     expect(computeVisibleStudy('channel', channelUpCandles()).drawings.some(d => d.drawingType === 'parallelChannel')).toBe(true);
   });
 
+  it('reports structural observations and suppresses fitted prices and price targets', () => {
+    const bars = cupHandleCandles();
+    const result = computeVisibleStudy('cup_handle', bars);
+    expect(result.asOf).toBe(bars.at(-1)!.timestamp);
+    expect(result.pattern?.target_price).toBeUndefined();
+    for (const point of result.drawings.flatMap(d => d.points)) {
+      const bar = bars.find(b => b.timestamp === point.timestamp)!;
+      expect([bar.high, bar.low, bar.close]).toContain(point.price);
+    }
+    const observations = bars.map(b => ({ ...b, high: b.close, low: b.close, open: b.close }));
+    expect(computeVisibleStudy('head_shoulders', observations).pattern).toBeNull();
+  });
+
   it('uses reverse-chronological SDK anchors for retracement from a confirmed swing', () => {
     const [fib] = computeVisibleStudy('fibonacci', channelUpCandles()).drawings;
     expect(fib.drawingType).toBe('fibRetracement');

@@ -21,7 +21,7 @@ export function findSwings(candles: Candle[], lookback = 3): Swing[] {
  * Head & Shoulders: 3 highs, middle higher than other two, neckline = lows between.
  * Inverse: 3 lows, middle lower than other two.
  */
-function detectHeadShoulders(swings: Swing[]): PatternHit[] {
+export function detectHeadShoulders(swings: Swing[]): PatternHit[] {
   const out: PatternHit[] = [];
   const highs = swings.filter(s => s.kind === 'high');
   const lows = swings.filter(s => s.kind === 'low');

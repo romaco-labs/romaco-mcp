@@ -135,9 +135,16 @@ function evaluateCupV1(candles: Candle[], left: Swing, right: Swing, atr: number
 
 function compare(candles: Candle[]): void {
   const ctx = buildScanContext(candles);
-  expect(detectCupHandle(candles, ctx.zigzag, ctx.lastAtr)).toEqual(
-    detectCupHandleV1(candles, ctx.zigzag, ctx.lastAtr),
-  );
+  const expected = detectCupHandleV1(candles, ctx.zigzag, ctx.lastAtr);
+  for (const hit of expected) {
+    // v1 paired the observed low with the fitted vertex date. Verify the corrected
+    // timestamp against the original bars, independently of the optimized scan.
+    const point = (role: string) => hit.points.find(p => p.role === role)!;
+    const bottom = point('cup_bottom');
+    const left = point('left_rim').ts, right = point('right_rim').ts;
+    bottom.ts = candles.find(c => c.timestamp >= left && c.timestamp <= right && c.low === bottom.price)!.timestamp;
+  }
+  expect(detectCupHandle(candles, ctx.zigzag, ctx.lastAtr)).toEqual(expected);
 }
 
 describe('cup pair-scan prune ≡ v1', () => {
