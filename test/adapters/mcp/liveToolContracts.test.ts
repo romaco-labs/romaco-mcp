@@ -6,6 +6,8 @@ import { registerAnnotate } from '../../../src/adapters/inbound/mcp/tools/annota
 import { registerGetChartContext } from '../../../src/adapters/inbound/mcp/tools/getChartContext.js';
 import { registerListPanes } from '../../../src/adapters/inbound/mcp/tools/listPanes.js';
 import { registerCaptureSnapshot } from '../../../src/adapters/inbound/mcp/tools/captureSnapshot.js';
+import { cupHandleCandles, headShouldersCandles, vBottomCandles } from '../../compression/fixtures.js';
+import { getVisibleCandlesDataSchema } from '../../../src/adapters/inbound/mcp/outputSchemas.js';
 import { registerGetVisibleCandles } from '../../../src/adapters/inbound/mcp/tools/getVisibleCandles.js';
 import { registerAddIndicator } from '../../../src/adapters/inbound/mcp/tools/addIndicator.js';
 import { registerGetIndicatorValues } from '../../../src/adapters/inbound/mcp/tools/getIndicatorValues.js';
@@ -85,10 +87,11 @@ function chart(): ChartPort {
 describe('live hex MCP output contracts', () => {
   let server: McpServer;
   let client: Client;
+  let chartPort: ChartPort;
 
   beforeEach(async () => {
     server = new McpServer({ name: 'live-contract-test', version: '0.0.0' });
-    const chartPort = chart();
+    chartPort = chart();
     const artifact = {
       analysisId: createAnalysisId('analysis_aapl'),
       datasetId: identity.datasetId,
@@ -213,6 +216,52 @@ describe('live hex MCP output contracts', () => {
         ],
       },
     });
+  });
+
+  it.each([
+    { kind: 'cup_handle', makeBars: cupHandleCandles, scale: 1, retrospective: false },
+    { kind: 'cup_handle', makeBars: cupHandleCandles, scale: 1000, retrospective: true },
+    { kind: 'head_shoulders', makeBars: headShouldersCandles, scale: 1, retrospective: true },
+  ])('returns dated $kind evidence on the wire (scale=$scale, retrospective=$retrospective)', async ({ kind, makeBars, scale, retrospective }) => {
+    const candles = makeBars().map(c => ({ ...c, timestamp: c.timestamp * scale }));
+    const lastQualifying = candles.at(-1)!;
+    if (retrospective) {
+      // A later drop breaks the cup handle and exceeds the H&S measured target.
+      candles.push({ timestamp: lastQualifying.timestamp + 3600 * scale, open: 41, high: 42, low: 39, close: 40, volume: 1000 });
+    }
+    const context = await chartPort.getContext();
+    chartPort.getContext = async () => ({ ...context, visibleCandles: candles });
+    const result = await client.callTool({ name: 'romaco_get_visible_candles', arguments: { study: kind } });
+    expect(result.structuredContent).toMatchObject({ status: 'ok', data: { study: {
+      asOf: lastQualifying.timestamp, lastBarTimestamp: candles.at(-1)!.timestamp,
+      timestampUnit: scale === 1 ? 'seconds' : 'milliseconds', pattern: { kind },
+    } } });
+    const { study } = getVisibleCandlesDataSchema.parse(result.structuredContent!.data);
+    const pattern = study!.pattern!;
+    expect(pattern).not.toHaveProperty('target_price');
+    expect(pattern).not.toHaveProperty('invalidation_price');
+    expect(pattern.points.map(point => point.role)).not.toContain('arc');
+    expect(study!.drawings.length).toBeGreaterThan(0);
+    const anchors = [
+      ...pattern.points.map(point => ({ timestamp: point.ts, price: point.price })),
+      ...study!.drawings.flatMap(drawing => drawing.points),
+    ];
+    for (const anchor of anchors) {
+      expect(anchor.timestamp).toBeLessThanOrEqual(lastQualifying.timestamp);
+      const candle = candles.find(c => c.timestamp === anchor.timestamp)!;
+      expect([candle.high, candle.low, candle.close]).toContain(anchor.price);
+    }
+  });
+
+  it('returns no formation date, geometry or proposal for an unqualified viewport', async () => {
+    const context = await chartPort.getContext();
+    chartPort.getContext = async () => ({ ...context, visibleCandles: vBottomCandles() });
+    const result = await client.callTool({ name: 'romaco_get_visible_candles', arguments: { study: 'cup_handle' } });
+    expect(result.structuredContent).toMatchObject({ status: 'ok', data: { study: {
+      pattern: null, drawings: [], proposalId: null,
+    } } });
+    const { study } = getVisibleCandlesDataSchema.parse(result.structuredContent!.data);
+    expect(study).not.toHaveProperty('asOf');
   });
 
   it('gates snapshots and returns image once with compact integrity metadata', async () => {

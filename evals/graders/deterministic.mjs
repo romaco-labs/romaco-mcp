@@ -192,6 +192,12 @@ function identityGrader(task, trial) {
     );
     if (invalid || replacements.length !== 3) return fail('pattern replacement lost exact chart identity');
     const { read, stale, receipt, beforeApproval, afterDecline } = trial.facts;
+    const preview = structured(read)?.data?.study;
+    const applied = structured(receipt)?.data;
+    if (!Number.isFinite(preview?.asOf) || preview.asOf !== applied?.asOf
+      || preview.lastBarTimestamp !== applied.lastBarTimestamp || preview.timestampUnit !== applied.timestampUnit) {
+      return fail('visible formation receipt lost the date or timestamp unit from the preview');
+    }
     if (beforeApproval !== 0 || afterDecline !== 0 || structured(stale)?.error?.code !== 'CHART_CONTEXT_MISMATCH'
       || !structured(receipt)?.data?.drawingIds?.length
       || structured(receipt).data.viewportProposalId !== structured(read)?.data?.study?.proposalId) {

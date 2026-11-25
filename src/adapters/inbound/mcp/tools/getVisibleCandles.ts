@@ -18,8 +18,10 @@ export function registerGetVisibleCandles(
     {
       description:
         'Summarize the OHLCV candles currently visible in the chart viewport: count, first/last candle, OHLC range, volume stats, percent change, ATR approximation. ' +
-        'Cost: compressed by default (<1 KB). Set acknowledgeHighTokenCost:true to receive the raw OHLCV array (≈70 KB for a 360-candle viewport). ' +
-        'Only opt in to the raw array when the user explicitly asked for raw candles (e.g. for custom indicator math). For visible technical analysis, specify study. The result contains chart-derived geometry and a proposalId when evidence and full identity are available. Review geometry and request explicit approval through romaco_draw_pattern.viewport.',
+        'The default summary without a study is under 1 KB. Set acknowledgeHighTokenCost:true to receive the raw OHLCV array (≈70 KB for a 360-candle viewport). ' +
+        'Only opt in to the raw array when the user explicitly asked for raw candles (e.g. for custom indicator math). For visible technical analysis, specify study. The result contains chart-derived geometry and a proposalId when evidence and full identity are available. ' +
+        'For head_shoulders and cup_handle, report study.asOf in study.timestampUnit. Equality with lastBarTimestamp means the formation qualified on the last displayed bar. ' +
+        'An earlier asOf marks a historical match within the viewport. The formation and its drawing points use observed prices. Review geometry and request explicit approval through romaco_draw_pattern.viewport.',
       inputSchema: z.object({
         study: z.enum(VIEWPORT_STUDIES).optional(),
         acknowledgeHighTokenCost: z.literal(true).optional().describe(

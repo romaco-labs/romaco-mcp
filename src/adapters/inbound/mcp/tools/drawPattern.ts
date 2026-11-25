@@ -43,7 +43,9 @@ export function registerDrawPattern(
     server,
     'romaco_draw_pattern',
     {
-      description: DESCRIPTION + ' Alternatively pass viewport from a romaco_get_visible_candles study preview. This mode rechecks the exact visible OHLCV and full identity. Omit its approvalToken for a confirmation challenge; retry only after the user approves.',
+      description: DESCRIPTION + ' Alternatively pass viewport from a romaco_get_visible_candles study preview. This mode rechecks the exact visible OHLCV and full identity. ' +
+        'Viewport head_shoulders and cup_handle draw observed anchors. Report an asOf earlier than lastBarTimestamp as a historical formation. ' +
+        'Omit its approvalToken for a confirmation challenge, then retry only after the user approves.',
       inputSchema: z.object({
         viewport: z.object({
           study: z.enum(VIEWPORT_STUDIES),
@@ -83,6 +85,9 @@ export function registerDrawPattern(
         }];
         return {
           data: { ...identity, viewportProposalId: proposalId, pattern: proposal.pattern ? describePattern(proposal.pattern) : null,
+            ...(proposal.asOf !== undefined && proposal.lastBarTimestamp !== null && proposal.timestampUnit !== null ? {
+              asOf: proposal.asOf, lastBarTimestamp: proposal.lastBarTimestamp, timestampUnit: proposal.timestampUnit,
+            } : {}),
             groupId: proposal.groupId, drawingIds: resourceIds, drawingCount: proposal.drawings.length, replaced: true,
             idempotencyKey, failures: [] },
           context: { ...identity }, warnings, status: warnings.length ? 'partial' : 'ok',

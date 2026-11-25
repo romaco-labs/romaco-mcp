@@ -576,10 +576,16 @@ const compressedVisibleCandlesSchema = z.object({
   }).strict().nullable(),
 }).strict();
 
+const formationAsOfSchema = z.number().int().positive().describe(
+  'Timestamp of the latest visible bar at which the formation qualified, in timestampUnit. A value earlier than lastBarTimestamp identifies historical evidence.',
+);
+const viewportTimestampUnitSchema = z.enum(['seconds', 'milliseconds']);
+
 const viewportStudySchema = z.object({
   study: z.enum(VIEWPORT_STUDIES), method: z.string(), source: z.literal('chart-viewport'),
   proposalId: z.string().regex(/^[0-9a-f]{64}$/).nullable(), groupId: z.string(),
-  barCount: z.number().int().nonnegative(), timestampUnit: z.enum(['seconds', 'milliseconds']).nullable(),
+  barCount: z.number().int().nonnegative(), timestampUnit: viewportTimestampUnitSchema.nullable(),
+  asOf: formationAsOfSchema.optional(),
   observedAt: z.string().datetime(), firstBarTimestamp: number.nullable(), lastBarTimestamp: number.nullable(),
   pattern: patternSchema.nullable(), levels: z.array(levelDetailSchema),
   regression: z.object({ coordinate: z.literal('bar-index'), slopePerBar: number, r2: number }).strict().optional(),
@@ -692,6 +698,9 @@ export const addDrawingDataSchema = z.object({
 
 export const drawPatternDataSchema = z.object({
   viewportProposalId: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  asOf: formationAsOfSchema.optional(),
+  lastBarTimestamp: number.optional(),
+  timestampUnit: viewportTimestampUnitSchema.optional(),
   chartId: z.string().min(1).nullable(),
   datasetId: z.string().min(1),
   symbol: z.string().min(1),
