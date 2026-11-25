@@ -1,3 +1,4 @@
+import { VIEWPORT_STUDIES } from '../../../application/visibleStudy.js';
 import { z } from 'zod';
 import type { DatasetProvenance } from '../../../domain/dataset/provenance.js';
 import { PATTERN_KINDS } from '../../../compression/types.js';
@@ -575,6 +576,24 @@ const compressedVisibleCandlesSchema = z.object({
   }).strict().nullable(),
 }).strict();
 
+const viewportStudySchema = z.object({
+  study: z.enum(VIEWPORT_STUDIES), method: z.string(), source: z.literal('chart-viewport'),
+  proposalId: z.string().regex(/^[0-9a-f]{64}$/).nullable(), groupId: z.string(),
+  barCount: z.number().int().nonnegative(), timestampUnit: z.enum(['seconds', 'milliseconds']).nullable(),
+  observedAt: z.string().datetime(), firstBarTimestamp: number.nullable(), lastBarTimestamp: number.nullable(),
+  pattern: patternSchema.nullable(), levels: z.array(levelDetailSchema),
+  drawings: z.array(z.object({
+    action: z.literal('addDrawing'), drawingType: z.string(), groupId: z.string().optional(),
+    label: z.string().optional(), paneId: z.string().optional(),
+    points: z.array(z.object({ timestamp: number, price: number }).strict()),
+    style: z.object({
+      color: z.string().optional(), lineWidth: number.optional(),
+      lineStyle: z.enum(['solid','dashed','dotted']).optional(), opacity: number.optional(),
+      fillColor: z.string().optional(),
+    }).strict().optional(),
+  }).strict()),
+}).strict();
+
 export const getVisibleCandlesDataSchema = z.object({
   format: z.enum(['concise', 'full']),
   chartId: z.string().min(1),
@@ -585,6 +604,7 @@ export const getVisibleCandlesDataSchema = z.object({
     datasetId: z.string().optional(),
   }).strict(),
   candles: z.union([compressedVisibleCandlesSchema, z.array(visibleCandleSchema)]),
+  study: viewportStudySchema.optional(),
 }).strict();
 
 export const listDrawingTemplatesDataSchema = z.object({
@@ -670,6 +690,7 @@ export const addDrawingDataSchema = z.object({
 }).strict();
 
 export const drawPatternDataSchema = z.object({
+  viewportProposalId: z.string().regex(/^[0-9a-f]{64}$/).optional(),
   chartId: z.string().min(1).nullable(),
   datasetId: z.string().min(1),
   symbol: z.string().min(1),

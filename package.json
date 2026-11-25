@@ -8,7 +8,8 @@
     "romaco-mcp": "dist/index.js"
   },
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./viewport": "./dist/application/visibleStudy.js"
   },
   "files": [
     "dist"

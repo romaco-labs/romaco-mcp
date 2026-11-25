@@ -190,7 +190,13 @@ function identityGrader(task, trial) {
         || call.command.expectedIdentity?.datasetId !== datasetId
       )
     );
-    if (invalid || replacements.length !== 2) return fail('pattern replacement lost exact chart identity');
+    if (invalid || replacements.length !== 3) return fail('pattern replacement lost exact chart identity');
+    const { read, stale, receipt, beforeApproval, afterDecline } = trial.facts;
+    if (beforeApproval !== 0 || afterDecline !== 0 || structured(stale)?.error?.code !== 'CHART_CONTEXT_MISMATCH'
+      || !structured(receipt)?.data?.drawingIds?.length
+      || structured(receipt).data.viewportProposalId !== structured(read)?.data?.study?.proposalId) {
+      return fail('visible pattern approval, stale-data rejection or drawing receipt failed');
+    }
   }
   return pass('identity references remain correlated');
 }

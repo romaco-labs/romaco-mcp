@@ -1,3 +1,4 @@
+import { ApplyVisibleStudyUseCase } from './application/use-cases/visibleChartStudy.js';
 import { createRequire } from 'node:module';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { registerGetChartContext } from './tools/get_chart_context.js';
@@ -111,7 +112,10 @@ export function createServer(
     runtime.approvals,
     contractOptions,
   );
-  registerDrawPattern(server, runtime.drawPattern, contractOptions);
+  registerDrawPattern(server, runtime.drawPattern, contractOptions, {
+    apply: new ApplyVisibleStudyUseCase(runtime.getVisibleCandles, runtime.chart, runtime.journal),
+    approvals: runtime.approvals,
+  });
   registerFindLevels(server, runtime.findLevels, contractOptions);
   registerDetectPatterns(server, runtime.resolveThesis, contractOptions);
   registerCalculatePositionSize(server, undefined, contractOptions);

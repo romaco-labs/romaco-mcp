@@ -66,8 +66,8 @@ export const ROMACO_TOOL_CATALOG = [
     risk: { level: 'low', financial: false, approval: 'none' },
     output: {
       schemaId: 'romaco.get-visible-candles.v1',
-      summary: 'Visible candle summary or explicitly requested raw candles.',
-      dataFields: ['format', 'candles'],
+      summary: 'Visible OHLCV summary, optional raw candles or a deterministic technical study anchored to the viewport.',
+      dataFields: ['format', 'candles', 'study'],
       identityFields: ['chartId', 'symbol', 'timeframe', 'datasetId'],
       contentKinds: TEXT,
     },
@@ -389,7 +389,7 @@ export const ROMACO_TOOL_CATALOG = [
     risk: { level: 'medium', financial: true, approval: 'explicit-user-intent' },
     output: {
       schemaId: 'romaco.draw-pattern.v1',
-      summary: 'Atomic detected-pattern drawing-group replacement result.',
+      summary: 'Atomic session pattern or explicitly approved viewport drawing-group replacement.',
       dataFields: ['pattern', 'groupId', 'drawingIds', 'drawingCount', 'replaced', 'idempotencyKey', 'failures'],
       identityFields: ['chartId', 'datasetId', 'symbol', 'timeframe'],
       contentKinds: TEXT,

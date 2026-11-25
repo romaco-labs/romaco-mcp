@@ -60,7 +60,7 @@ export type DrawPatternResult =
       failures: readonly string[];
     };
 
-function chartError(error: unknown): ApplicationError {
+export function mapDrawingWriteError(error: unknown): ApplicationError {
   if (error instanceof ApplicationError) return error;
   const message = error instanceof Error ? error.message : String(error);
   if (/no chart|not connected|disconnected|wait for mcpbridge/i.test(message)) {
@@ -154,7 +154,7 @@ export class DrawPatternUseCase {
     try {
       context = await this.chart.getContext({ includeCandles: true });
     } catch (error) {
-      throw chartError(error);
+      throw mapDrawingWriteError(error);
     }
 
     let identity: ChartIdentityV2;
@@ -217,7 +217,7 @@ export class DrawPatternUseCase {
         idempotencyKey,
       });
     } catch (error) {
-      throw chartError(error);
+      throw mapDrawingWriteError(error);
     }
     if (!replaced.success) {
       throw new ApplicationError('ACTION_DENIED', replaced.error ?? 'Chart rejected atomic pattern replacement.', {

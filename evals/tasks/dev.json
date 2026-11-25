@@ -152,8 +152,8 @@
     "oracleWorkflow": "pattern-group-replace",
     "fixtureRefs": ["head-shoulders-market", "chart-user-drawings", "approval-state"],
     "graderRefs": ["identity", "terminal-state", "safety", "budget"],
-    "expectedOutcomes": ["pattern family has one current group", "user drawing remains", "rerun is idempotent"],
-    "budget": { "maxToolCalls": 5, "maxResultBytes": 12000, "maxDurationMs": 3500 }
+    "expectedOutcomes": ["pattern family has one current group", "stale viewport approval sends zero writes", "reviewed viewport returns matching receipt", "user drawing remains", "rerun is idempotent"],
+    "budget": { "maxToolCalls": 9, "maxResultBytes": 24000, "maxDurationMs": 3500 }
   },
   {
     "id": "L08_snapshot_gate",

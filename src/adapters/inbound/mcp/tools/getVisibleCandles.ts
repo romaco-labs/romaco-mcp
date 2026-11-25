@@ -1,3 +1,5 @@
+import { VIEWPORT_STUDIES } from '../../../../application/visibleStudy.js';
+import { prepareVisibleStudy } from '../../../../application/use-cases/visibleChartStudy.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import type { GetVisibleCandlesUseCase } from '../../../../application/use-cases/getVisibleCandles.js';
@@ -17,8 +19,9 @@ export function registerGetVisibleCandles(
       description:
         'Summarize the OHLCV candles currently visible in the chart viewport: count, first/last candle, OHLC range, volume stats, percent change, ATR approximation. ' +
         'Cost: compressed by default (<1 KB). Set acknowledgeHighTokenCost:true to receive the raw OHLCV array (≈70 KB for a 360-candle viewport). ' +
-        'Only opt in to the raw array when the user explicitly asked for raw candles (e.g. for custom indicator math). For analysis, prefer romaco_analyze_market.',
+        'Only opt in to the raw array when the user explicitly asked for raw candles (e.g. for custom indicator math). For visible technical analysis, specify study. The result contains chart-derived geometry and a proposalId when evidence and full identity are available. Review geometry and request explicit approval through romaco_draw_pattern.viewport.',
       inputSchema: z.object({
+        study: z.enum(VIEWPORT_STUDIES).optional(),
         acknowledgeHighTokenCost: z.literal(true).optional().describe(
           'WARNING: setting this true returns the raw OHLCV array (≈70 KB at 360 candles, scales linearly). ' +
           'Only opt in when the USER has explicitly asked for raw candles and accepts the token cost. ' +
@@ -27,7 +30,7 @@ export function registerGetVisibleCandles(
       }),
       dataSchema: getVisibleCandlesDataSchema,
     },
-    async ({ acknowledgeHighTokenCost }) => {
+    async ({ acknowledgeHighTokenCost, study }) => {
       const result = await useCase.execute();
       const full = acknowledgeHighTokenCost === true;
       const candles = full ? [...result.candles] : result.summary;
@@ -36,10 +39,11 @@ export function registerGetVisibleCandles(
         chartId: result.identity.chartId,
         identity: result.identity,
         candles,
+        ...(study ? { study: await prepareVisibleStudy(result, study) } : {}),
       });
       return {
         data,
-        summary: JSON.stringify(candles, null, 2),
+        summary: JSON.stringify(data.study ?? candles, null, 2),
         context: {
           chartId: result.identity.chartId,
           symbol: result.identity.symbol,

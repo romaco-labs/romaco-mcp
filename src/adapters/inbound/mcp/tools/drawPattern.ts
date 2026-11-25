@@ -1,3 +1,7 @@
+import { VIEWPORT_STUDIES } from '../../../../application/visibleStudy.js';
+import type { ApplyVisibleStudyUseCase } from '../../../../application/use-cases/visibleChartStudy.js';
+import type { ApprovalPort } from '../../../../application/ports/approval.js';
+import { ApplicationError } from '../../../../application/errors.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { PATTERN_KINDS, type PatternHit } from '../../../../compression/types.js';
@@ -33,13 +37,19 @@ export function registerDrawPattern(
   server: McpServer,
   useCase: DrawPatternUseCase,
   options: RegisterContractToolOptions = {},
+  visible?: { apply: ApplyVisibleStudyUseCase; approvals: ApprovalPort },
 ): void {
   registerCatalogContractTool(
     server,
     'romaco_draw_pattern',
     {
-      description: DESCRIPTION,
+      description: DESCRIPTION + ' Alternatively pass viewport from a romaco_get_visible_candles study preview. This mode rechecks the exact visible OHLCV and full identity. Omit its approvalToken for a confirmation challenge; retry only after the user approves.',
       inputSchema: z.object({
+        viewport: z.object({
+          study: z.enum(VIEWPORT_STUDIES),
+          proposalId: z.string().regex(/^[a-f0-9]{64}$/),
+          approvalToken: z.string().min(32).optional(),
+        }).strict().optional(),
         kind: z.enum(PATTERN_KINDS).optional().describe(
           'Pattern kind to draw. Omit to draw the highest-confidence recent pattern of any kind.',
         ),
@@ -50,6 +60,35 @@ export function registerDrawPattern(
       dataSchema: drawPatternDataSchema,
     },
     async (input) => {
+      if (input.viewport) {
+        if (input.kind !== undefined || input.rank !== undefined || !visible) {
+          throw new ApplicationError('INVALID_ARGUMENT', 'Viewport study execution requires a configured viewport workflow and no session kind/rank.');
+        }
+        const { study, proposalId, approvalToken } = input.viewport;
+        const scope = { action: 'romaco_draw_pattern.viewport', resourceId: proposalId };
+        if (!approvalToken) {
+          const { identity } = await visible.apply.validate(study, proposalId);
+          const challenge = visible.approvals.issue(scope);
+          throw new ApplicationError('APPROVAL_REQUIRED', 'Ask the user to approve the reviewed viewport proposal.', {
+            recovery: { action: 'request_approval', instruction: 'After explicit approval retry with the returned viewport object.',
+              parameters: { viewport: { study, proposalId, approvalToken: challenge.token }, identity: { ...identity }, expiresAt: challenge.expiresAt } },
+          });
+        }
+        if (visible.approvals.consume(scope, approvalToken) !== 'approved') {
+          throw new ApplicationError('APPROVAL_INVALID', 'Request a new approval for this exact viewport proposal.');
+        }
+        const { identity, proposal, resourceIds, idempotencyKey } = await visible.apply.execute(study, proposalId);
+        const warnings: ToolWarning[] = resourceIds.length === proposal.drawings.length ? [] : [{
+          code: 'RESOURCE_IDS_INCOMPLETE', message: 'The host returned an incomplete drawing receipt.',
+        }];
+        return {
+          data: { ...identity, viewportProposalId: proposalId, pattern: proposal.pattern ? describePattern(proposal.pattern) : null,
+            groupId: proposal.groupId, drawingIds: resourceIds, drawingCount: proposal.drawings.length, replaced: true,
+            idempotencyKey, failures: [] },
+          context: { ...identity }, warnings, status: warnings.length ? 'partial' : 'ok',
+          summary: `Applied ${proposal.drawings.length} approved ${study} drawing(s) to ${identity.chartId}.`,
+        };
+      }
       const result = await useCase.execute(input);
       const context = {
         datasetId: result.dataset.datasetId,

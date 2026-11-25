@@ -791,12 +791,25 @@ async function l07() {
         symbol: 'AAPL', preset: 'clean', timeframe: '1h', source: 'raw', rawCandles: candles,
       });
       chart.identity.datasetId = structured(setup).data.dataset.datasetId;
+      const read = await harness.callTool('romaco_get_visible_candles', { study: 'head_shoulders' });
+      const { proposalId } = structured(read).data.study;
+      const viewport = { study: 'head_shoulders', proposalId };
+      const challenge = await harness.callTool('romaco_draw_pattern', { viewport });
+      const approved = approvalParameters(challenge).viewport;
+      const beforeApproval = chart.calls.filter(call => call.operation === 'replaceDrawingGroup').length;
+      chart.visibleCandles[1].volume += 1;
+      const stale = await harness.callTool('romaco_draw_pattern', { viewport: approved });
+      chart.visibleCandles[1].volume -= 1;
+      const retry = await harness.callTool('romaco_draw_pattern', { viewport });
+      const afterDecline = chart.calls.filter(call => call.operation === 'replaceDrawingGroup').length;
+      const receipt = await harness.callTool('romaco_draw_pattern', { viewport: approvalParameters(retry).viewport });
       const first = await harness.callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       const second = await harness.callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       return {
         setup,
         first,
         second,
+        read, stale, receipt, beforeApproval, afterDecline,
         expectedGroupId: 'romaco-mcp/pattern/hs',
         userDrawingId: userDrawing.id,
       };
