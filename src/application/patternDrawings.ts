@@ -18,6 +18,10 @@ type AddDrawing = Extract<ChartCommand, { action: 'addDrawing' }>;
 // Pattern geometry sits BETWEEN annotate's faint context and its bold trade
 // box: clearly visible, but not shouting.
 const STYLE_SHAPE: AddDrawing['style'] = { color: '#9C27B0', lineWidth: 1, lineStyle: 'solid', opacity: 0.55 };
+// Silhouettes are plain polylines. The chart's `path` template is a market
+// structure tool that labels every vertex HH/HL/LH/LL, which buries a formation
+// outline under dozens of labels.
+export const SILHOUETTE = 'brush';
 // Trigger levels stay faint — they are derived projections, not structure.
 const STYLE_TARGET: AddDrawing['style'] = { color: '#26a69a', lineWidth: 1, lineStyle: 'dotted', opacity: 0.4 };
 const STYLE_INVALIDATION: AddDrawing['style'] = { color: '#ef5350', lineWidth: 1, lineStyle: 'dotted', opacity: 0.4 };
@@ -109,7 +113,7 @@ export function mapPatternToDrawings(hit: PatternHit, tsScale: number, groupId: 
       const nr = rolePoint(hit, 'neckline_right', tsScale);
       if (nl && nr) out.push(shape('trendline', [nl, nr], `${hit.kind} neckline`, groupId));
       if (ls && nl && head && nr && rs) {
-        out.push(shape('path', [ls, nl, head, nr, rs], hit.kind, groupId));
+        out.push(shape(SILHOUETTE, [ls, nl, head, nr, rs], hit.kind, groupId));
       }
       break;
     }
@@ -123,7 +127,7 @@ export function mapPatternToDrawings(hit: PatternHit, tsScale: number, groupId: 
         .map((r) => rolePoint(hit, r, tsScale));
       const neckline = rolePoint(hit, isTop ? 'valley' : 'peak', tsScale);
       if (silhouette.every((p) => p !== null)) {
-        out.push(shape('path', silhouette as DrawPoint[], hit.kind, groupId));
+        out.push(shape(SILHOUETTE, silhouette as DrawPoint[], hit.kind, groupId));
       }
       if (neckline) {
         out.push(
@@ -145,7 +149,7 @@ export function mapPatternToDrawings(hit: PatternHit, tsScale: number, groupId: 
         : ['bottom_1', 'peak_1', 'bottom_2', 'peak_2', 'bottom_3'];
       const silhouette = roles.map((r) => rolePoint(hit, r, tsScale));
       if (silhouette.every((p) => p !== null)) {
-        out.push(shape('path', silhouette as DrawPoint[], hit.kind, groupId));
+        out.push(shape(SILHOUETTE, silhouette as DrawPoint[], hit.kind, groupId));
       }
       // Neckline = the FAR valley/peak (detector convention: full break only).
       const necks = (isTop ? ['valley_1', 'valley_2'] : ['peak_1', 'peak_2'])
@@ -188,7 +192,7 @@ export function mapPatternToDrawings(hit: PatternHit, tsScale: number, groupId: 
       const b = rolePoint(hit, 'impulse_end', tsScale);
       const c = rolePoint(hit, 'flag_end', tsScale);
       // Only closes are known — a polyline is honest, a rectangle would invent a band.
-      if (a && b && c) out.push(shape('path', [a, b, c], hit.kind, groupId));
+      if (a && b && c) out.push(shape(SILHOUETTE, [a, b, c], hit.kind, groupId));
       break;
     }
 
@@ -245,11 +249,11 @@ export function mapPatternToDrawings(hit: PatternHit, tsScale: number, groupId: 
     case 'cup_handle': {
       // The bowl: detector-fitted parabola samples. The handle: rim → low → end.
       const arc = rolePoints(hit, 'arc', tsScale);
-      if (arc.length >= 3) out.push(shape('path', arc, 'cup', groupId));
+      if (arc.length >= 3) out.push(shape(SILHOUETTE, arc, 'cup', groupId));
       const rr = rolePoint(hit, 'right_rim', tsScale);
       const hl = rolePoint(hit, 'handle_low', tsScale);
       const he = rolePoint(hit, 'handle_end', tsScale);
-      if (rr && hl && he) out.push(shape('path', [rr, hl, he], 'handle', groupId));
+      if (rr && hl && he) out.push(shape(SILHOUETTE, [rr, hl, he], 'handle', groupId));
       const lr = rolePoint(hit, 'left_rim', tsScale);
       if (lr && rr) {
         out.push(
@@ -262,7 +266,7 @@ export function mapPatternToDrawings(hit: PatternHit, tsScale: number, groupId: 
     case 'rounding_bottom': {
       // The bowl arc plus a dashed rim line at the breakout level.
       const arc = rolePoints(hit, 'arc', tsScale);
-      if (arc.length >= 3) out.push(shape('path', arc, hit.kind, groupId));
+      if (arc.length >= 3) out.push(shape(SILHOUETTE, arc, hit.kind, groupId));
       const rim = rolePoint(hit, 'rim_left', tsScale);
       if (rim) {
         out.push(

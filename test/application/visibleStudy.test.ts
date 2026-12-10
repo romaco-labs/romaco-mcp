@@ -10,7 +10,7 @@ describe('deterministic visible viewport studies', () => {
   it('uses detector anchors for explicit pattern families', () => {
     const cup = computeVisibleStudy('cup_handle', cupHandleCandles());
     expect(cup.pattern?.kind).toBe('cup_handle');
-    expect(cup.drawings.map(d => d.drawingType)).toContain('path');
+    expect(cup.drawings.map(d => d.drawingType)).toContain('brush');
     expect(computeVisibleStudy('cup_handle', vBottomCandles()).drawings).toEqual([]);
     expect(computeVisibleStudy('head_shoulders', headShouldersCandles()).pattern?.kind).toBe('head_shoulders');
     expect(computeVisibleStudy('channel', channelUpCandles()).drawings.some(d => d.drawingType === 'parallelChannel')).toBe(true);

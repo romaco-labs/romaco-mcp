@@ -29,14 +29,14 @@ describe('patternGroupId', () => {
 });
 
 describe('mapPatternToDrawings', () => {
-  it('head & shoulders → neckline trendline + 5-point silhouette path + trigger lines', () => {
+  it('head & shoulders → neckline trendline + 5-point silhouette + trigger lines', () => {
     const out = mapPatternToDrawings(hs, 1000, 'romaco-pattern-hs');
 
     const neckline = out.find((d) => d.drawingType === 'trendline');
     expect(neckline).toBeTruthy();
     expect(neckline!.points.map((p) => p.price)).toEqual([95, 105]);
 
-    const silhouette = out.find((d) => d.drawingType === 'path');
+    const silhouette = out.find((d) => d.drawingType === 'brush');
     expect(silhouette).toBeTruthy();
     // shoulder → neckline → head → neckline → shoulder, in order
     expect(silhouette!.points.map((p) => p.price)).toEqual([115, 95, 130, 105, 115]);
@@ -60,7 +60,7 @@ describe('mapPatternToDrawings', () => {
     expect(unscaled[0].points[0].timestamp).toBe(SEC + 200);
   });
 
-  it('double top → M silhouette path + dashed neckline at the valley', () => {
+  it('double top → M silhouette + dashed neckline at the valley', () => {
     const hit: PatternHit = {
       kind: 'double_top',
       confidence: 0.7,
@@ -73,7 +73,7 @@ describe('mapPatternToDrawings', () => {
       invalidation_price: 120.4,
     };
     const out = mapPatternToDrawings(hit, 1, 'romaco-pattern-double');
-    const silhouette = out.find((d) => d.drawingType === 'path')!;
+    const silhouette = out.find((d) => d.drawingType === 'brush')!;
     expect(silhouette.points.map((p) => p.price)).toEqual([120, 100, 120.4]);
     const neckline = out.find((d) => d.label === 'double_top neckline')!;
     expect(neckline.drawingType).toBe('horizontalLine');
@@ -96,7 +96,7 @@ describe('mapPatternToDrawings', () => {
       invalidation_price: 120.2,
     };
     const out = mapPatternToDrawings(hit, 1, 'romaco-pattern-double');
-    const silhouette = out.find((d) => d.drawingType === 'path')!;
+    const silhouette = out.find((d) => d.drawingType === 'brush')!;
     expect(silhouette.points.map((p) => p.price)).toEqual([120, 104, 119.5, 105, 120.2]);
     const neckline = out.find((d) => d.label === 'triple_top neckline')!;
     expect(neckline.points[0].price).toBe(104); // far valley, not the near one
@@ -122,7 +122,7 @@ describe('mapPatternToDrawings', () => {
     expect(trendlines[0].points.map((p) => p.price)).toEqual([110, 110.1]);
   });
 
-  it('flag → 3-point path, no invented rectangle', () => {
+  it('flag → 3-point silhouette, no invented rectangle', () => {
     const hit: PatternHit = {
       kind: 'bull_flag',
       confidence: 0.55,
@@ -134,7 +134,7 @@ describe('mapPatternToDrawings', () => {
       target_price: 124,
     };
     const out = mapPatternToDrawings(hit, 1, 'g');
-    expect(out.find((d) => d.drawingType === 'path')!.points).toHaveLength(3);
+    expect(out.find((d) => d.drawingType === 'brush')!.points).toHaveLength(3);
     expect(out.some((d) => d.drawingType === 'rectangle')).toBe(false);
     expect(out.filter((d) => d.drawingType === 'horizontalLine')).toHaveLength(1); // target only
   });

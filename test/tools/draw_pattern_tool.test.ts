@@ -101,7 +101,7 @@ describe('romaco_draw_pattern', () => {
 
       const draws = drawDrawings();
       expect(draws.some((d) => d.drawingType === 'trendline')).toBe(true); // neckline
-      expect(draws.some((d) => d.drawingType === 'path')).toBe(true); // silhouette
+      expect(draws.some((d) => d.drawingType === 'brush')).toBe(true); // silhouette
       expect(draws.some((d) => d.label === 'head_shoulders target')).toBe(true);
       expect(draws.some((d) => d.label === 'head_shoulders invalidation')).toBe(true);
       expect(draws.every((d) => d.groupId === 'romaco-mcp/pattern/hs')).toBe(true);

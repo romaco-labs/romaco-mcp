@@ -5,7 +5,7 @@ import { detectCupHandle } from '../compression/cup.js';
 import { buildScanContext } from '../compression/scanContext.js';
 import type { Candle, LevelDetail, PatternHit } from '../compression/types.js';
 import type { ChartCommand } from '../domain/chart/model.js';
-import { mapPatternToDrawings } from './patternDrawings.js';
+import { SILHOUETTE, mapPatternToDrawings } from './patternDrawings.js';
 
 export const VIEWPORT_STUDIES = ['resistance', 'fibonacci', 'channel', 'head_shoulders', 'cup_handle'] as const;
 export type ViewportStudy = typeof VIEWPORT_STUDIES[number];
@@ -85,7 +85,7 @@ function observedFormation(study: Formation, view: Candle[], result: VisibleStud
       const right = points.find(p => p.role === 'right_rim')!;
       const lows = bars.filter(c => c.timestamp > left.ts && c.timestamp < right.ts)
         .map(c => ({ timestamp: c.timestamp, price: c.low }));
-      result.drawings.unshift({ action: 'addDrawing', groupId: result.groupId, drawingType: 'path',
+      result.drawings.unshift({ action: 'addDrawing', groupId: result.groupId, drawingType: SILHOUETTE,
         label: 'Cup rims and observed lows', points: [
           { timestamp: left.ts, price: left.price }, ...lows, { timestamp: right.ts, price: right.price },
         ] });
