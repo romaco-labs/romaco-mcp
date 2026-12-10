@@ -152,4 +152,22 @@ describe('live pattern identification grading', () => {
     expect(prompt).toContain('TSLA');
     expect(prompt).toContain('PATTERNS_JSON:');
   });
+
+  it('parseAnswer reads a line wrapped in markdown or a code block', () => {
+    const value = { patterns: ['double_bottom'], head_shoulders: false, cup_handle: false };
+    const json = JSON.stringify(value);
+
+    expect(parseAnswer(`**PATTERNS_JSON:** ${json}`)).toEqual(value);
+    expect(parseAnswer(`\`PATTERNS_JSON: ${json}\``)).toEqual(value);
+    expect(parseAnswer(`PATTERNS_JSON:\n\`\`\`json\n${json}\n\`\`\``)).toEqual(value);
+    expect(parseAnswer('PATTERNS_JSON: []')).toBeNull();
+  });
+
+  it('the prompt asks for the exact kinds, so an inverse head and shoulders does not count', () => {
+    const prompt = promptFor('TSLA');
+
+    expect(prompt).toContain('head_shoulders');
+    expect(prompt).toContain('inverse_head_shoulders is a different kind');
+    expect(prompt).toContain('cup_handle');
+  });
 });

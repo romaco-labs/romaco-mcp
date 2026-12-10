@@ -190,4 +190,14 @@ describe('AnthropicAgentModel', () => {
     expect(create).toHaveBeenCalledTimes(2);
     expect(create.mock.calls[1][0].messages).toHaveLength(3);
   });
+
+  it('refuses to be reused for a second run', async () => {
+    const { client } = stubClient([response([{ type: 'text', text: 'Done.' }])]);
+    const model = new AnthropicAgentModel({ client, tools: TOOLS });
+
+    await model.complete({ messages: [{ role: 'user', content: 'first run' }] });
+
+    await expect(model.complete({ messages: [{ role: 'user', content: 'second run' }] }))
+      .rejects.toThrow(/new instance per run/);
+  });
 });

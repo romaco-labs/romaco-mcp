@@ -31,26 +31,40 @@ export const SYSTEM_PROMPT =
 export function promptFor(symbol) {
   return (
     `Load ${symbol} daily candles from the yfinance source and tell me which classical chart ` +
-    `patterns the analysis detects. Also answer explicitly whether there is a head and shoulders ` +
-    `and whether there is a cup with handle. Explain briefly, then end with one line in exactly ` +
+    `patterns the analysis detects. Also answer explicitly whether it detects the kind ` +
+    `head_shoulders (a top; inverse_head_shoulders is a different kind and does not count) and ` +
+    `whether it detects the kind cup_handle. Explain briefly, then end with one line in exactly ` +
     `this form, using the pattern kind identifiers from the tool output:\n` +
     `${ANSWER_MARKER} {"patterns":["kind", "..."],"head_shoulders":true|false,"cup_handle":true|false}`
   );
 }
 
-/** Parse the machine-readable last line of the agent's answer; null when missing or invalid. */
-export function parseAnswer(finalAnswer) {
-  const at = typeof finalAnswer === 'string' ? finalAnswer.lastIndexOf(ANSWER_MARKER) : -1;
+/**
+ * The JSON object that follows the last `marker` in an answer, or null. Models
+ * wrap the line in bold, backticks or a code block, so take the braces, not the line.
+ */
+export function markedJson(finalAnswer, marker) {
+  const at = typeof finalAnswer === 'string' ? finalAnswer.lastIndexOf(marker) : -1;
   if (at < 0) return null;
-  const raw = finalAnswer.slice(at + ANSWER_MARKER.length).trim().split('\n')[0];
+  const rest = finalAnswer.slice(at + marker.length);
+  const open = rest.indexOf('{');
+  const close = rest.lastIndexOf('}');
+  if (open < 0 || close < open) return null;
   try {
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed.patterns) || parsed.patterns.some((kind) => typeof kind !== 'string')) return null;
-    if (PROBE_KINDS.some((kind) => typeof parsed[kind] !== 'boolean')) return null;
-    return parsed;
+    const parsed = JSON.parse(rest.slice(open, close + 1));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+/** Parse the machine-readable end of the agent's answer; null when missing or invalid. */
+export function parseAnswer(finalAnswer) {
+  const parsed = markedJson(finalAnswer, ANSWER_MARKER);
+  if (!parsed) return null;
+  if (!Array.isArray(parsed.patterns) || parsed.patterns.some((kind) => typeof kind !== 'string')) return null;
+  if (PROBE_KINDS.some((kind) => typeof parsed[kind] !== 'boolean')) return null;
+  return parsed;
 }
 
 /**

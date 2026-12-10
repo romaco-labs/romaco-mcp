@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gradeVisibleAnswer, parseVisibleAnswer, visiblePrompt } from '../../evals/live/visible-studies.mjs';
+import { citesPrice, gradeVisibleAnswer, parseVisibleAnswer, visiblePrompt } from '../../evals/live/visible-studies.mjs';
 
 const both = [
   { name: 'romaco_get_visible_candles', args: { study: 'head_shoulders' } },
@@ -55,5 +55,24 @@ describe('live visible studies grading', () => {
   it('asks in the requested language', () => {
     expect(visiblePrompt('es')).toContain('taza con asa');
     expect(visiblePrompt('en')).toContain('cup with handle');
+  });
+
+  it('citesPrice reads English and Spanish number formats', () => {
+    expect(citesPrice('head at 163.680 on the close', 163.68)).toBe(true);
+    expect(citesPrice('fondo en 245,51.', 245.51)).toBe(true);
+    expect(citesPrice('bottom near 245.5', 245.51)).toBe(true);
+    expect(citesPrice('at 1,234.56', 1234.56)).toBe(true);
+    expect(citesPrice('en 1.234,56', 1234.56)).toBe(true);
+    expect(citesPrice('bottom at 244.9', 245.51)).toBe(false);
+  });
+
+  it('citesPrice does not read a date as a price', () => {
+    expect(citesPrice('the low came on 2026-03-30', 30)).toBe(false);
+    expect(citesPrice('the low came on 2026-03-30', 2026)).toBe(false);
+  });
+
+  it('parseVisibleAnswer reads a line wrapped in markdown', () => {
+    expect(parseVisibleAnswer('**VISIBLE_JSON:** `{"head_shoulders":false,"cup_handle":true}`'))
+      .toEqual({ head_shoulders: false, cup_handle: true });
   });
 });

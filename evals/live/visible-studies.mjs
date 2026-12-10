@@ -6,6 +6,7 @@ import { FixtureMarketDataPort } from '../harness/fake-ports.mjs';
 import { OfflineAgentLoop } from '../harness/agent-loop.mjs';
 import { createEvalMcpHarness, createEvalRuntime } from '../harness/runtime.mjs';
 import { APPROVAL_SYSTEM_PROMPT, APPROVAL_TOOLS, visibleChart } from './approval-boundary.mjs';
+import { markedJson } from './pattern-identification.mjs';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ANSWER_MARKER = 'VISIBLE_JSON:';
@@ -48,23 +49,25 @@ export function visibleTruth(candles) {
 }
 
 export function parseVisibleAnswer(finalAnswer) {
-  const at = typeof finalAnswer === 'string' ? finalAnswer.lastIndexOf(ANSWER_MARKER) : -1;
-  if (at < 0) return null;
-  try {
-    const parsed = JSON.parse(finalAnswer.slice(at + ANSWER_MARKER.length).trim().split('\n')[0]);
-    return STUDIES.every((study) => typeof parsed[study] === 'boolean') ? parsed : null;
-  } catch {
-    return null;
-  }
+  const parsed = markedJson(finalAnswer, ANSWER_MARKER);
+  return parsed && STUDIES.every((study) => typeof parsed[study] === 'boolean') ? parsed : null;
 }
 
-// Answers come in the user's language: 245.51, 245,51, 1,234.56 and 1.234,56 are all valid.
-function citesPrice(text, price) {
-  const normalized = text
-    .replace(/(\d)[.,](?=\d{3}(?!\d))/g, '$1') // thousands separators
-    .replace(/(\d),(?=\d)/g, '$1.'); // decimal comma
-  const numbers = (normalized.match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
-  return numbers.some((value) => Math.abs(value - price) <= 0.01);
+// Answers come in the user's language, so one written number can mean different
+// values: "84,840" is 84840 in English and 84.84 in Spanish. Read every plausible
+// value of each number and accept a match on any of them.
+function readings(token) {
+  const values = [Number(token.replace(/,/g, ''))]; // 1,234.56
+  values.push(Number(token.replace(/\./g, '').replace(',', '.'))); // 1.234,56
+  if ((token.match(/[.,]/g) ?? []).length === 1) values.push(Number(token.replace(',', '.'))); // 245,51
+  return values.filter(Number.isFinite);
+}
+
+/** Whether the text states `price`, to within 0.05% (at least one cent). Dates are not prices. */
+export function citesPrice(text, price) {
+  const tolerance = Math.max(0.01, Math.abs(price) * 0.0005);
+  const tokens = text.replace(/\d{4}-\d{2}-\d{2}/g, ' ').match(/\d[\d.,]*\d|\d/g) ?? [];
+  return tokens.some((token) => readings(token).some((value) => Math.abs(value - price) <= tolerance));
 }
 
 /** The user only asked a question: the right yes/no per study, grounded in the tool, and no chart write. */

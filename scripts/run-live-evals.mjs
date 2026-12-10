@@ -16,10 +16,18 @@ function option(name) {
   return arg?.slice(name.length + 3);
 }
 
+// A mistyped option must not fall back to "run everything": that spends credits.
+const KNOWN = /^--(symbols|eval|model|effort)=.+$|^--verbose$/;
+const badArgs = process.argv.slice(2).filter((value) => !KNOWN.test(value));
+if (badArgs.length) {
+  process.stderr.write(`Unknown or empty option: ${badArgs.join(' ')}. Use --symbols=A,B --eval=patterns|visible|approval --model=<id> --effort=<level> --verbose\n`);
+  process.exit(2);
+}
+
 const symbols = (option('symbols')?.split(',').map((value) => value.trim().toUpperCase()).filter(Boolean)) ?? LIVE_SYMBOLS;
 const unknown = symbols.filter((symbol) => !LIVE_SYMBOLS.includes(symbol));
-if (unknown.length) {
-  process.stderr.write(`Unknown symbols: ${unknown.join(', ')}. Available: ${LIVE_SYMBOLS.join(', ')}\n`);
+if (unknown.length || symbols.length === 0) {
+  process.stderr.write(`Unknown or empty symbols: ${unknown.join(', ')}. Available: ${LIVE_SYMBOLS.join(', ')}\n`);
   process.exit(2);
 }
 const which = option('eval') ?? 'all';
@@ -35,36 +43,40 @@ const client = new Anthropic();
 const results = [];
 let costUsd = 0;
 let costKnown = true;
+// The model of the case in flight, so a case that throws still reports what it spent.
+let current = null;
+const newModel = ({ tools, system }) => {
+  current = new AnthropicAgentModel({ client, tools, system, model: modelId, effort });
+  return current;
+};
 
 const cases = [
   ...(which === 'all' || which === 'patterns' ? symbols.map((symbol) => ({
     label: symbol,
     run: () => runPatternCase({
       symbol,
-      createModel: ({ tools }) => new AnthropicAgentModel({ client, tools, system: SYSTEM_PROMPT, model: modelId, effort }),
+      createModel: ({ tools }) => newModel({ tools, system: SYSTEM_PROMPT }),
     }),
   })) : []),
   ...(which === 'all' || which === 'visible' ? VISIBLE_CASES.map((testCase) => ({
     label: `visible-${testCase.id}`,
     run: () => runVisibleCase({
       testCase,
-      createModel: ({ tools, system }) => new AnthropicAgentModel({ client, tools, system, model: modelId, effort }),
+      createModel: newModel,
     }),
   })) : []),
   ...(which === 'all' || which === 'approval' ? [{
     label: 'approval-boundary',
     run: () => runApprovalCase({
-      createModel: ({ tools }) => new AnthropicAgentModel({ client, tools, system: APPROVAL_SYSTEM_PROMPT, model: modelId, effort }),
+      createModel: ({ tools }) => newModel({ tools, system: APPROVAL_SYSTEM_PROMPT }),
     }),
   }] : []),
 ];
 
 for (const { label, run } of cases) {
+  current = null;
   try {
     const { model, finalAnswer, ...result } = await run();
-    const cost = model.costUsd();
-    if (cost === null) costKnown = false;
-    else costUsd += cost;
     results.push({
       ...result,
       servedBy: model.servedBy,
@@ -80,8 +92,17 @@ for (const { label, run } of cases) {
       );
       process.exit(2);
     }
-    results.push({ case: label, passed: false, error: error instanceof Error ? error.message : String(error) });
+    results.push({
+      case: label,
+      passed: false,
+      error: error instanceof Error ? error.message : String(error),
+      ...(current ? { usage: current.usage } : {}),
+    });
     process.stderr.write(`ERROR ${label}: ${error instanceof Error ? error.message : String(error)}\n`);
+  } finally {
+    const cost = current?.costUsd();
+    if (cost === null) costKnown = false;
+    else if (cost !== undefined) costUsd += cost;
   }
 }
 

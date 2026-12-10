@@ -59,6 +59,11 @@ export class AnthropicAgentModel {
 
   /** Append what the loop added since the previous call: the prompt, then tool results. */
   sync(messages) {
+    // Within one run the transcript only grows. Anything else is a second run on
+    // the same instance, which would send a history that ends on an assistant turn.
+    if (messages.length <= this.consumed) {
+      throw new Error('AnthropicAgentModel holds the history of one run; create a new instance per run.');
+    }
     const toolResults = [];
     for (const message of messages.slice(this.consumed)) {
       if (message.role === 'user') {
