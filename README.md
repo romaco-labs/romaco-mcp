@@ -279,12 +279,16 @@ restart/crash does not provide durable exactly-once execution.
 
 ## Evaluation status
 
-`npm run eval:offline` validates 30 declared scenarios and currently executes 26
-deterministic MCP conformance workflows; 4 remain explicitly `planned`. Reported
+`npm run eval:offline` validates 30 declared scenarios and currently executes 29
+deterministic MCP conformance workflows; 1 remains explicitly `planned`
+(`D01_gateway_fallback`, blocked on remote analysis egress). Reported
 success rate uses executed runnable workflows as denominator and always reports
 planned work plus concrete blockers separately. Runnable failures or missing runnable workflow/grader
-implementations exit non-zero. Numeric agent-final-answer grading remains planned;
-current `evidence-conformance` checks structured tool evidence, not model prose.
+implementations exit non-zero. `evidence-conformance` checks structured tool evidence; the
+`claims` grader checks numeric claims in an agent-loop final answer.
+
+`npm run eval:live` runs the same server against a real model and spends API
+credits; it is not part of CI. See `evals/README.md`.
 
 ---
 
