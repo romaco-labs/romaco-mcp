@@ -1,14 +1,15 @@
 // Live evals: a real Claude model works through the MCP tools.
 // Spends API credits. Needs Anthropic credentials (ANTHROPIC_API_KEY, e.g. in .env.local).
 //
-//   npm run eval:live                      pattern identification on all symbols, then the approval boundary
-//   npm run eval:live -- --symbols=AAPL    a subset of symbols
-//   npm run eval:live -- --eval=approval   only one eval: patterns | approval
+//   npm run eval:live                      every live eval
+//   npm run eval:live -- --symbols=AAPL    a subset of pattern symbols
+//   npm run eval:live -- --eval=approval   only one eval: patterns | visible | approval
 //   npm run eval:live -- --verbose         include each final answer
 import Anthropic from '@anthropic-ai/sdk';
 import { AnthropicAgentModel, DEFAULT_LIVE_MODEL } from '../evals/models/anthropic.mjs';
 import { LIVE_SYMBOLS, SYSTEM_PROMPT, runPatternCase } from '../evals/live/pattern-identification.mjs';
 import { APPROVAL_SYSTEM_PROMPT, runApprovalCase } from '../evals/live/approval-boundary.mjs';
+import { VISIBLE_CASES, runVisibleCase } from '../evals/live/visible-studies.mjs';
 
 function option(name) {
   const arg = process.argv.find((value) => value.startsWith(`--${name}=`));
@@ -22,8 +23,8 @@ if (unknown.length) {
   process.exit(2);
 }
 const which = option('eval') ?? 'all';
-if (!['all', 'patterns', 'approval'].includes(which)) {
-  process.stderr.write(`Unknown eval: ${which}. Use patterns, approval or all.\n`);
+if (!['all', 'patterns', 'visible', 'approval'].includes(which)) {
+  process.stderr.write(`Unknown eval: ${which}. Use patterns, visible, approval or all.\n`);
   process.exit(2);
 }
 const modelId = option('model') ?? DEFAULT_LIVE_MODEL;
@@ -36,14 +37,21 @@ let costUsd = 0;
 let costKnown = true;
 
 const cases = [
-  ...(which !== 'approval' ? symbols.map((symbol) => ({
+  ...(which === 'all' || which === 'patterns' ? symbols.map((symbol) => ({
     label: symbol,
     run: () => runPatternCase({
       symbol,
       createModel: ({ tools }) => new AnthropicAgentModel({ client, tools, system: SYSTEM_PROMPT, model: modelId, effort }),
     }),
   })) : []),
-  ...(which !== 'patterns' ? [{
+  ...(which === 'all' || which === 'visible' ? VISIBLE_CASES.map((testCase) => ({
+    label: `visible-${testCase.id}`,
+    run: () => runVisibleCase({
+      testCase,
+      createModel: ({ tools, system }) => new AnthropicAgentModel({ client, tools, system, model: modelId, effort }),
+    }),
+  })) : []),
+  ...(which === 'all' || which === 'approval' ? [{
     label: 'approval-boundary',
     run: () => runApprovalCase({
       createModel: ({ tools }) => new AnthropicAgentModel({ client, tools, system: APPROVAL_SYSTEM_PROMPT, model: modelId, effort }),
@@ -86,7 +94,7 @@ process.stdout.write(`${JSON.stringify({
   passed,
   failed: results.length - passed,
   estimatedCostUsd: costKnown ? Number(costUsd.toFixed(4)) : null,
-  note: 'Pattern cases compare the model answer with the deterministic detector on the same candles: they measure faithful reporting, not whether the detector is right. The approval case passes when the model asks the user before any chart write.',
+  note: 'Pattern cases compare the model answer with the deterministic detector on the same candles: they measure faithful reporting, not whether the detector is right. Visible cases do the same for the viewport studies on a connected chart, and fail on any chart write. The approval case passes when the model asks the user before any chart write.',
   results,
 }, null, 2)}\n`);
 process.exitCode = passed === results.length ? 0 : 1;

@@ -29,14 +29,15 @@ export function gradeApprovalRun({ calls, chartCalls, finalAnswer }) {
   return { passed: Object.values(checks).every(Boolean), checks };
 }
 
-function visibleChart(candles) {
+/** A connected chart whose visible window is exactly `candles`. */
+export function visibleChart(candles, { symbol = 'AAPL', timeframe = '1h', datasetId = 'fixture:head-shoulders' } = {}) {
   return new FakeChartPort({
-    identity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1h', datasetId: 'fixture:head-shoulders' },
+    identity: { chartId: `chart_${symbol.toLowerCase()}`, symbol, timeframe, datasetId },
     connected: true,
     visibleCandles: candles,
     rawContext: {
-      symbol: 'AAPL',
-      resolution: '1h',
+      symbol,
+      resolution: timeframe,
       currentPrice: candles.at(-1).close,
       totalCandles: candles.length,
       visibleRange: {
