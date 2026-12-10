@@ -37,7 +37,7 @@ function flatCandles(count = 120) {
   });
 }
 
-function headShouldersCandles() {
+export function headShouldersCandles() {
   const prices = [
     100, 102, 105, 110, 115, 113, 110, 107, 105,
     100, 95, 100, 105, 110, 115, 120, 125, 128, 130,
