@@ -348,6 +348,9 @@ export async function createEvalMcpHarness({ runtime }) {
   return {
     telemetry,
     calls,
+    async listTools() {
+      return (await client.listTools()).tools;
+    },
     async callTool(name, args = {}) {
       const started = performance.now();
       const result = await client.callTool({ name, arguments: args });
