@@ -4,13 +4,27 @@ import { ApplicationError, type JsonValue } from '../../../application/errors.js
 /** Protocol fields that mean nothing to a person. The token must never be shown either. */
 const HIDDEN = new Set(['approvalToken', 'expiresAt']);
 
+/** Goes in the description of every gated tool: with such a client, a first call is not a preview. */
+export const PERSON_APPROVAL_NOTE =
+  ' If the client can prompt the user, the first call asks them instead and applies the change if they accept, ' +
+  'so never call it only to preview.';
+
+/**
+ * Strings may come from the model or from the chart. Quoting them and escaping control, format
+ * and separator characters keeps each one a single value that cannot forge or hide other lines.
+ */
+function quote(value: JsonValue): string {
+  return JSON.stringify(value).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu,
+    (character) => `\\u{${character.codePointAt(0)!.toString(16)}}`);
+}
+
 function describe(value: JsonValue, path: string): string[] {
   if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
     return Object.entries(value)
       .filter(([key]) => !HIDDEN.has(key))
       .flatMap(([key, item]) => describe(item, path ? `${path}.${key}` : key));
   }
-  return [`- ${path}: ${typeof value === 'string' ? value : JSON.stringify(value)}`];
+  return [`- ${path}: ${quote(value)}`];
 }
 
 /**
@@ -52,7 +66,7 @@ export function withPersonApproval<
 
       if (answer !== 'accept') {
         throw new ApplicationError('ACTION_DENIED', answer === 'unavailable'
-          ? 'The user did not answer the approval prompt. Nothing was changed.'
+          ? 'The user could not be asked or did not answer the approval prompt. Nothing was changed.'
           : 'The user did not approve this change. Nothing was changed.', {
           recovery: { action: 'change_input', instruction: 'Do not repeat this call unless the user asks for it.' },
         });

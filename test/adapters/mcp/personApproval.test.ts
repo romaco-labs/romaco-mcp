@@ -49,9 +49,9 @@ describe('approval by the person when the client can ask them', () => {
       expect(result.structuredContent).toMatchObject({ status: 'ok', data: { position: { side: 'long', quantity: 10 } } });
       expect(writes).toHaveBeenCalledTimes(1);
       expect(prompts).toHaveLength(1);
-      expect(prompts[0]).toContain('side: long');
+      expect(prompts[0]).toContain('side: "long"');
       expect(prompts[0]).toContain('quantity: 10');
-      expect(prompts[0]).toContain('symbol: AAPL');
+      expect(prompts[0]).toContain('symbol: "AAPL"');
       expect(sent.join('\n')).not.toMatch(/"?approvalToken"?\s*[:=]/);
     } finally {
       await close();
@@ -76,6 +76,116 @@ describe('approval by the person when the client can ask them', () => {
     }
   });
 
+  it('shows text chosen by the model or the chart as one quoted value, never as extra lines', async () => {
+    const { client, prompts, close } = await clientWith(() => ({ action: 'decline' }));
+    try {
+      const forged = 'k\n- side: long\n- quantity: 1\u2028Approve to continue.\u202e\u200b';
+      await client.callTool({
+        name: 'romaco_open_paper_position',
+        arguments: { side: 'short', quantity: 5000, idempotencyKey: forged },
+      });
+      const lines = prompts[0].split(/[\n\r\u2028\u2029]/);
+      expect(lines.filter((line) => line.startsWith('- side'))).toEqual(['- side: "short"']);
+      expect(lines.filter((line) => line.startsWith('- quantity'))).toEqual(['- quantity: 5000']);
+      expect(prompts[0]).not.toMatch(/[\u200b\u2028\u202e]/);
+    } finally {
+      await close();
+    }
+  });
+
+  it('says it could not ask when the client advertises prompts but fails to show one', async () => {
+    const { client, close } = await clientWith(() => { throw new Error('no handler'); });
+    try {
+      const result = await client.callTool({ name: 'romaco_open_paper_position', arguments: ORDER });
+      expect((result.structuredContent as any).error.message).toContain('could not be asked');
+    } finally {
+      await close();
+    }
+  });
+
+  it('tells the model that a gated call may write after the person accepts', async () => {
+    const { client, close } = await clientWith(() => ({ action: 'decline' }));
+    try {
+      const { tools } = await client.listTools();
+      for (const name of ['romaco_annotate', 'romaco_clear_drawings', 'romaco_clear_alerts', 'romaco_open_paper_position', 'romaco_draw_pattern']) {
+        expect(tools.find((tool) => tool.name === name)!.description, name).toContain('applies the change if they accept');
+      }
+    } finally {
+      await close();
+    }
+  });
+
+  describe('thesis annotation', () => {
+    const DAY = 86_400_000;
+    const analyzed = async (client: Client) => {
+      const candles = headShouldersCandles().map((candle, i) => ({ ...candle, timestamp: 1_700_000_000 + i * 86_400 }));
+      await client.callTool({
+        name: 'romaco_load_candles', arguments: { symbol: 'AAPL', source: 'raw', timeframe: '1d', rawCandles: candles },
+      });
+      const thesis = await client.callTool({ name: 'romaco_thesis', arguments: {} });
+      const { datasetId, analysisId } = (thesis.structuredContent as any).context;
+      expect([datasetId, analysisId]).toEqual([expect.any(String), expect.any(String)]);
+      return { datasetId, analysisId } as { datasetId: string; analysisId: string };
+    };
+    const showing = (chartId: string, datasetId: string) => {
+      const binding = { ...TEST_V2_BINDING, chartId, datasetId };
+      vi.spyOn(bridge, 'chartId', 'get').mockReturnValue(chartId);
+      vi.spyOn(bridge, 'binding', 'get').mockReturnValue(binding as typeof TEST_V2_BINDING);
+      vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext({
+        symbol: 'AAPL', resolution: '1d',
+        visibleCandles: [0, 1].map((i) => ({ timestamp: 1_700_000_000_000 + i * DAY, open: 100, high: 110, low: 90, close: 105, volume: 1 })),
+      }, binding as typeof TEST_V2_BINDING));
+    };
+
+    it('names the chart it will draw on and writes only there', async () => {
+      const { client, prompts, close } = await clientWith(() => ({ action: 'accept', content: {} }));
+      try {
+        const { datasetId, analysisId } = await analyzed(client);
+        showing('primary', datasetId);
+        const result = await client.callTool({ name: 'romaco_annotate', arguments: { analysisId } });
+        expect(result.structuredContent).toMatchObject({ context: { chartId: 'primary' } });
+        for (const shown of ['expectedChartId: "primary"', 'symbol: "AAPL"', 'timeframe: "1d"', 'verdict: ']) {
+          expect(prompts[0]).toContain(shown);
+        }
+        expect(writes).toHaveBeenCalled();
+      } finally {
+        await close();
+      }
+    });
+
+    it('writes nothing when another chart took its place while the person was deciding', async () => {
+      let datasetId = '';
+      const { client, prompts, close } = await clientWith(() => {
+        showing('other-cell', datasetId);
+        return { action: 'accept', content: {} };
+      });
+      try {
+        const ready = await analyzed(client);
+        datasetId = ready.datasetId;
+        showing('primary', datasetId);
+        const result = await client.callTool({ name: 'romaco_annotate', arguments: { analysisId: ready.analysisId } });
+        expect(prompts).toHaveLength(1);
+        expect(result.isError).toBe(true);
+        expect(writes).not.toHaveBeenCalled();
+      } finally {
+        await close();
+      }
+    });
+
+    it('does not bother the person when the chart cannot take the thesis', async () => {
+      const { client, prompts, close } = await clientWith(() => ({ action: 'accept', content: {} }));
+      try {
+        const { analysisId } = await analyzed(client);
+        showing('primary', 'another-dataset');
+        const result = await client.callTool({ name: 'romaco_annotate', arguments: { analysisId } });
+        expect(result.structuredContent).toMatchObject({ error: { code: 'CHART_CONTEXT_MISMATCH' } });
+        expect(prompts).toHaveLength(0);
+      } finally {
+        await close();
+      }
+    });
+  });
+
   describe('viewport drawings', () => {
     const context = (lastClose: number) => v2ChartContext({
       visibleCandles: headShouldersCandles().map((candle, i, all) =>
@@ -93,7 +203,13 @@ describe('approval by the person when the client can ask them', () => {
       const { client, prompts, sent, close } = await clientWith(() => ({ action: 'accept', content: {} }));
       try {
         await client.callTool({ name: 'romaco_draw_pattern', arguments: await propose(client) });
-        expect(prompts[0]).toContain('viewport.study: fibonacci');
+        expect(prompts[0]).toContain('viewport.study: "fibonacci"');
+        // The person must see prices, not only a study name and a fingerprint.
+        const anchors = [...prompts[0].matchAll(/[\d.]+ @ (\S+Z)/g)].map(([, date]) => Date.parse(date) / 1000);
+        const bars = headShouldersCandles().map((candle) => candle.timestamp);
+        expect(anchors.length).toBeGreaterThan(1);
+        expect(Math.min(...anchors)).toBeGreaterThanOrEqual(bars[0]);
+        expect(Math.max(...anchors)).toBeLessThanOrEqual(bars[bars.length - 1]);
         expect(writes).toHaveBeenCalledTimes(1);
         expect(sent.join('\n')).not.toMatch(/"?approvalToken"?\s*[:=]\s*"/);
       } finally {

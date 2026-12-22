@@ -256,10 +256,11 @@ and capture a snapshot so I can see it.
 need the user's approval.
 
 - **Clients that support MCP form elicitation:** the server asks the user
-  directly, showing the exact change. The write runs only if they accept. The
-  approval token never leaves the server, so the model cannot approve for them.
-  Declining, closing the prompt, or not answering within two minutes changes
-  nothing.
+  directly, showing the chart and the change. The write runs only if they accept.
+  The approval token never leaves the server, so the model has nothing to approve
+  with. Declining, closing the prompt, or not answering within two minutes changes
+  nothing. The server trusts the client to put the question to a person: a client
+  configured to accept prompts automatically removes this protection.
 - **Other clients:** two-step confirmation. First call returns a scoped token
   and performs zero chart writes. Agent/client must send the token only after
   explicit user approval. Here the token proves completion of protocol; by
@@ -295,7 +296,8 @@ deterministic MCP conformance workflows; 1 remains explicitly `planned`
 success rate uses executed runnable workflows as denominator and always reports
 planned work plus concrete blockers separately. Runnable failures or missing runnable workflow/grader
 implementations exit non-zero. `evidence-conformance` checks structured tool evidence; the
-`claims` grader checks numeric claims in an agent-loop final answer.
+`claims` grader checks numeric claims in an agent-loop final answer. Approval through
+client prompts is covered by contract tests only; no agent evaluation exercises it yet.
 
 `npm run eval:live` runs the same server against a real model and spends API
 credits; it is not part of CI. See `evals/README.md`.

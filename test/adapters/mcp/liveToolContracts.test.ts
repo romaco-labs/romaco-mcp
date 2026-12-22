@@ -123,6 +123,7 @@ describe('live hex MCP output contracts', () => {
     registerSetZoom(server, new ChartViewUseCase(chartPort));
     registerGoToTimestamp(server, new ChartViewUseCase(chartPort));
     registerAnnotate(server, {
+      resolveTarget: async () => identity,
       execute: async () => ({
         artifact,
         dataset: {

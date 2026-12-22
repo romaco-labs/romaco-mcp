@@ -5,6 +5,7 @@ import { ApplicationError } from '../../../../application/errors.js';
 import type { ApprovalPort, ApprovalScope } from '../../../../application/ports/approval.js';
 import type { ClearAlertsPlan, ClearAlertsUseCase } from '../../../../application/use-cases/clearAlerts.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
+import { PERSON_APPROVAL_NOTE } from '../personApproval.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
 import { clearAlertsDataSchema } from '../outputSchemas.js';
 
@@ -43,7 +44,8 @@ export function registerClearAlerts(
         'Preview and remove every alert from one exact live chart after scoped, one-time approval. ' +
         'First call returns alert IDs/count and performs zero writes. Retry with returned planId and ' +
         'approvalToken. MCP removes alerts individually with expected chart identity; it never sends ' +
-        'the global clearAlerts host action. A changed chart or alert plan fails closed.',
+        'the global clearAlerts host action. A changed chart or alert plan fails closed.' +
+        PERSON_APPROVAL_NOTE,
       inputSchema: z.object({
         planId: z.string().min(1).max(128).optional(),
         approvalToken: z.string().min(32).max(256).optional(),

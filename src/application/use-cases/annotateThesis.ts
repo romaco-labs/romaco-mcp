@@ -60,11 +60,13 @@ export class AnnotateThesisUseCase {
     private readonly journal: ChartJournalPort,
   ) {}
 
-  async validateTarget(datasetId: string, expectedChartId: string): Promise<void> {
+  /** The live chart this thesis would be drawn on, so that approval can name it and be bound to it. */
+  async resolveTarget(datasetId: string, expectedChartId?: string) {
     const identity = requireChartIdentityV2(await this.chart.getIdentity(), 'Annotation chart identity');
-    if (identity.chartId !== expectedChartId || identity.datasetId !== datasetId) {
+    if ((expectedChartId !== undefined && identity.chartId !== expectedChartId) || identity.datasetId !== datasetId) {
       throw new Error('Chart identity does not match the selected chart and analysis dataset.');
     }
+    return identity;
   }
 
   async execute(analysisId?: string, expectedChartId?: string): Promise<AnnotateThesisResult> {

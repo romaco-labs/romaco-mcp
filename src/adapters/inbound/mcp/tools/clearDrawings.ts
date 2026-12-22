@@ -4,6 +4,7 @@ import { ApplicationError } from '../../../../application/errors.js';
 import type { ApprovalPort, ApprovalScope } from '../../../../application/ports/approval.js';
 import type { ClearAgentDrawingsUseCase } from '../../../../application/use-cases/clearAgentDrawings.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
+import { PERSON_APPROVAL_NOTE } from '../personApproval.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
 import { clearDrawingsDataSchema } from '../outputSchemas.js';
 
@@ -38,7 +39,8 @@ export function registerClearDrawings(
         'Remove only Romaco-managed drawing groups (`romaco-mcp/*`) from the exact live chart. ' +
         'User drawings and non-Romaco groups are never touched. First call previews exact scope, ' +
         'returns a one-time approval challenge, and performs zero writes. Retry with returned ' +
-        'planId and approvalToken. A changed chart or group plan fails closed.',
+        'planId and approvalToken. A changed chart or group plan fails closed.' +
+        PERSON_APPROVAL_NOTE,
       inputSchema: z.object({
         planId: z.string().min(1).max(2_048).optional(),
         approvalToken: z.string().min(32).max(256).optional(),
