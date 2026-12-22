@@ -1,7 +1,7 @@
 [
   {
     "kind": "head_shoulders",
-    "confidence": 0.8547611200028041,
+    "confidence": 0.8759297984651866,
     "points": [
       {
         "ts": 1772461800,
@@ -19,17 +19,17 @@
         "role": "right_shoulder"
       },
       {
-        "ts": 1772634600,
-        "price": 147.86000061035156,
+        "ts": 1773235800,
+        "price": 147.66000366210938,
         "role": "neckline_left"
       },
       {
-        "ts": 1775655000,
-        "price": 150.97999572753906,
+        "ts": 1776432600,
+        "price": 141.97000122070312,
         "role": "neckline_right"
       }
     ],
-    "target_price": 122.42999267578125,
+    "target_price": 113.22000122070312,
     "invalidation_price": 176.41000366210938
   },
   {

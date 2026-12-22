@@ -24,9 +24,11 @@ const HS_FULL_PROMINENCE = 0.5;
  * Geometry shared by the top and the inverse, measured as distance past the neckline.
  * Returns null when the swings are not a head and two shoulders:
  *   - a head level with a shoulder is a double or triple test (same rule as doubles.ts);
+ *   - a shoulder level with the trough beside it is no shoulder, only a spike's base;
  *   - both shoulders must sit past both neckline swings.
  * Confidence is the weaker of head prominence and shoulder symmetry, each relative to
  * the height of the formation so it means the same on any instrument and timeframe.
+ * It is floored at 0.5: read that value as "passes the gates, weak shape".
  */
 function headShouldersConfidence(
   left: Swing, neckLeft: Swing, head: Swing, neckRight: Swing, right: Swing, atr: number,
@@ -34,6 +36,7 @@ function headShouldersConfidence(
   // With no ATR yet (short series) only the price band can tell levels apart.
   const noise = atr > 0 ? atr : Infinity;
   if (aligned([head.price, left.price], noise) || aligned([head.price, right.price], noise)) return null;
+  if (aligned([left.price, neckLeft.price], noise) || aligned([right.price, neckRight.price], noise)) return null;
 
   const side = head.kind === 'high' ? 1 : -1;
   const past = (s: Swing, from: number): number => side * (s.price - from);
@@ -43,6 +46,16 @@ function headShouldersConfidence(
   const prominence = Math.min(past(head, left.price), past(head, right.price)) / height;
   const symmetry = 1 - Math.abs(left.price - right.price) / height;
   return Math.max(0.5, Math.min(1, prominence / HS_FULL_PROMINENCE, symmetry));
+}
+
+/** The deepest swing strictly between two indexes: the trough of a top, the peak of an inverse. */
+function necklineSwing(swings: Swing[], from: number, to: number): Swing | undefined {
+  let extreme: Swing | undefined;
+  for (const s of swings) {
+    if (s.index <= from || s.index >= to) continue;
+    if (!extreme || (s.kind === 'low' ? s.price < extreme.price : s.price > extreme.price)) extreme = s;
+  }
+  return extreme;
 }
 
 /**
@@ -66,8 +79,8 @@ export function detectHeadShoulders(swings: Swing[], atr: number): PatternHit[] 
     if (shoulderDiff > 0.05) continue;
 
     // Find 2 lows: one between left-head, one between head-right (neckline)
-    const lhLow = lows.find(l => l.index > left.index && l.index < head.index);
-    const hrLow = lows.find(l => l.index > head.index && l.index < right.index);
+    const lhLow = necklineSwing(lows, left.index, head.index);
+    const hrLow = necklineSwing(lows, head.index, right.index);
     if (!lhLow || !hrLow) continue;
 
     // Neckline = avg of two lows. Target = head height below neckline.
@@ -102,8 +115,8 @@ export function detectHeadShoulders(swings: Swing[], atr: number): PatternHit[] 
     const shoulderDiff = Math.abs(left.price - right.price) / Math.max(left.price, right.price);
     if (shoulderDiff > 0.05) continue;
 
-    const lhHigh = highs.find(h => h.index > left.index && h.index < head.index);
-    const hrHigh = highs.find(h => h.index > head.index && h.index < right.index);
+    const lhHigh = necklineSwing(highs, left.index, head.index);
+    const hrHigh = necklineSwing(highs, head.index, right.index);
     if (!lhHigh || !hrHigh) continue;
 
     const neckline = (lhHigh.price + hrHigh.price) / 2;
