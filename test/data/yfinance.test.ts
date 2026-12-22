@@ -209,3 +209,60 @@ describe('yfinance source (yahoo-finance2)', () => {
     );
   });
 });
+
+// The suite above replaces the library, so it cannot notice a breaking release.
+// These cases run the installed yahoo-finance2 and stub only the network.
+describe('yfinance source against the installed yahoo-finance2', () => {
+  async function loadRealSource(status: number, body: unknown) {
+    vi.resetModules();
+    vi.doUnmock('yahoo-finance2');
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));
+    return (await import('../../src/data/sources/yfinance.js')).yfinance;
+  }
+
+  const request = { source: 'yfinance', symbol: 'AAPL', timeframe: '1d', lookback: 10 } as const;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps candle shape, order and second-based timestamps, and tolerates new Yahoo fields', async () => {
+    const period = { timezone: 'EST', start: 1700145000, end: 1700168400, gmtoffset: -18000 };
+    const source = await loadRealSource(200, {
+      chart: {
+        error: null,
+        result: [{
+          meta: {
+            currency: 'USD', symbol: 'AAPL', exchangeName: 'NMS', instrumentType: 'EQUITY',
+            firstTradeDate: 345479400, regularMarketTime: 1700168400, gmtoffset: -18000,
+            timezone: 'EST', exchangeTimezoneName: 'America/New_York', regularMarketPrice: 103,
+            chartPreviousClose: 99, priceHint: 2, dataGranularity: '1d', range: '', validRanges: ['1d'],
+            currentTradingPeriod: { pre: period, regular: period, post: period },
+            fieldYahooAddsLater: 'ignored',
+          },
+          timestamp: [1699972200, 1700058600, 1700145000],
+          indicators: {
+            quote: [{
+              open: [100, null, 102], high: [101, null, 104], low: [99, null, 101],
+              close: [100.5, null, 103], volume: [10000, null, 12000],
+            }],
+          },
+        }],
+      },
+    });
+
+    expect(await source.fetchCandles(request)).toEqual([
+      { timestamp: 1699972200, open: 100, high: 101, low: 99, close: 100.5, volume: 10000 },
+      { timestamp: 1700145000, open: 102, high: 104, low: 101, close: 103, volume: 12000 },
+    ]);
+  });
+
+  it.each([
+    [404, 'Not Found', 'No data found, symbol may be delisted', /^No data found, symbol may be delisted$/],
+    [429, 'Too Many Requests', 'Rate limited', /^Yahoo Finance rate-limited the request/],
+  ])('keeps the message for a Yahoo %i error', async (status, code, description, expected) => {
+    const source = await loadRealSource(status, { chart: { result: null, error: { code, description } } });
+    await expect(source.fetchCandles(request)).rejects.toThrow(expected);
+  });
+});

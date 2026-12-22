@@ -33,7 +33,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "ws": "^8.20.1",
-    "yahoo-finance2": "^3.14.1",
+    "yahoo-finance2": "^4.0.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
