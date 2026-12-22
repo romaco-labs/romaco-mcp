@@ -139,7 +139,9 @@ paired authenticated binding, fresh context with `chartStateVersion:2`, and exac
 dataset equality. Legacy/incomplete hosts remain readable but cannot mutate.
 
 High-impact writes use scoped, one-time approval capabilities at MCP inbound
-boundary. Approval does not replace host policy. Paper-position idempotency is a
+boundary. When the client supports form elicitation, `personApproval.ts` puts the
+challenge to the user and keeps the token inside the process; other clients get
+the two-step token challenge. Approval does not replace host policy. Paper-position idempotency is a
 process-local adapter contract, not durable exactly-once execution. Drawing
 clear plans target only reserved agent groups and preserve user-owned state.
 

@@ -251,13 +251,23 @@ Add EMA 20 and RSI 14 to the chart, draw a Fibonacci from the last swing low to 
 and capture a snapshot so I can see it.
 ```
 
-`romaco_annotate`, `romaco_clear_drawings`, `romaco_clear_alerts`, and
-`romaco_open_paper_position` use two-step confirmation. First call returns a
-scoped token and performs zero chart writes. MCP rejects missing, expired,
-wrong-scope, and replayed tokens. Agent/client must send token only after
-explicit user approval. Token proves completion of protocol; by itself it
-cannot cryptographically prove human intent and never bypasses chart host's
-`actionPolicy`.
+`romaco_annotate`, `romaco_clear_drawings`, `romaco_clear_alerts`,
+`romaco_open_paper_position`, and viewport drawings from `romaco_draw_pattern`
+need the user's approval.
+
+- **Clients that support MCP form elicitation:** the server asks the user
+  directly, showing the exact change. The write runs only if they accept. The
+  approval token never leaves the server, so the model cannot approve for them.
+  Declining, closing the prompt, or not answering within two minutes changes
+  nothing.
+- **Other clients:** two-step confirmation. First call returns a scoped token
+  and performs zero chart writes. Agent/client must send the token only after
+  explicit user approval. Here the token proves completion of protocol; by
+  itself it cannot prove human intent.
+
+Either way MCP rejects missing, expired, wrong-scope, and replayed tokens, a
+chart that changed in between fails closed, and approval never bypasses the
+chart host's `actionPolicy`.
 
 Drawing clear scope binds exact chart identity plus current Romaco-managed group
 plan. It never sends global `clearDrawings`; each reserved `romaco-mcp/*` group

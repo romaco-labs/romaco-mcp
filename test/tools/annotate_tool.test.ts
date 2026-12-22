@@ -51,6 +51,11 @@ async function approvedAnnotate(
     error: { code: 'APPROVAL_REQUIRED' },
   });
   const parameters = challenge.raw.structuredContent.error.recovery.parameters;
+  // What the person is asked to approve must say what will be drawn, not only an id.
+  expect(parameters.verdict).toMatch(/^(long|short|stand_aside)$/);
+  if (parameters.verdict !== 'stand_aside') {
+    expect(parameters).toMatchObject({ entry: expect.any(Number), stop: expect.any(Number), target: expect.any(Number) });
+  }
   return callTool('romaco_annotate', {
     analysisId: parameters.analysisId,
     approvalToken: parameters.approvalToken,

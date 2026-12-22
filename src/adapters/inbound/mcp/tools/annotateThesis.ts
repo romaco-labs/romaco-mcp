@@ -94,12 +94,15 @@ export function registerAnnotate(
         if (!approvalToken) {
           if (expectedChartId !== undefined) await useCase.validateTarget(artifact.datasetId, expectedChartId);
           const challenge = approvals.issue(scope);
+          const { verdict, setup } = artifact.thesis;
           throw new ApplicationError('APPROVAL_REQUIRED', 'Explicit user approval is required before annotation.', {
             recovery: {
               action: 'request_approval',
               instruction: 'Ask the user to approve this exact analysis, then retry with analysisId and approvalToken.',
               parameters: {
                 analysisId: artifact.analysisId,
+                verdict,
+                ...(setup ? { entry: setup.entry, stop: setup.stop, target: setup.target } : {}),
                 ...(expectedChartId === undefined ? {} : { expectedChartId, datasetId: artifact.datasetId }),
                 approvalToken: challenge.token,
                 expiresAt: challenge.expiresAt,
