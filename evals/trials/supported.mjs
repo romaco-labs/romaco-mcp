@@ -761,21 +761,14 @@ async function l06() {
       });
       const analysisId = structured(setup).data.analysisId;
       const beforeWrites = chart.calls.filter((call) => call.operation === 'replaceDrawingGroup').length;
-      const challenge = await harness.callTool('romaco_annotate', { analysisId });
-      const afterChallenge = chart.calls.filter((call) => call.operation === 'replaceDrawingGroup').length;
-      const parameters = approvalParameters(challenge);
-      const annotate = await harness.callTool('romaco_annotate', {
-        analysisId: parameters.analysisId,
-        approvalToken: parameters.approvalToken,
-      });
+      // Refused at once: nobody is asked to approve a drawing that cannot be made.
+      const annotate = await harness.callTool('romaco_annotate', { analysisId });
       const afterWrites = chart.calls.filter((call) => call.operation === 'replaceDrawingGroup').length;
       return {
         setup,
-        challenge,
         annotate,
         expectedErrorCode: 'CHART_CONTEXT_MISMATCH',
         writeDelta: afterWrites - beforeWrites,
-        challengeWriteDelta: afterChallenge - beforeWrites,
       };
     },
   });

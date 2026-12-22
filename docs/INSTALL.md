@@ -122,9 +122,10 @@ export function Terminal() {
 `sharedDatasetId` must name the same candle dataset in chart and MCP workflow.
 Missing/mismatched identity or capability blocks writes; headless tools keep working.
 
-Four high-impact tools are intentionally two-step:
+Four high-impact tools require approval:
 
-- `romaco_annotate`: approval scope is exact `analysisId`.
+- `romaco_annotate`: approval scope is exact `analysisId` plus the live chart.
+  A chart that does not match the analysis is refused before approval.
 - `romaco_clear_drawings`: first call previews exact chart identity and current
   `romaco-mcp/*` groups. Retry with returned `planId` and `approvalToken`. Tool
   never sends global `clearDrawings`, so user-owned drawings remain untouched.
@@ -134,11 +135,15 @@ Four high-impact tools are intentionally two-step:
 - `romaco_open_paper_position`: caller must provide `idempotencyKey`. Approval
   scope includes exact chart identity, side, quantity, SL, TP, and key. Tool is
   visual paper simulation only; it cannot place real orders.
+  The host must call `chart.enablePaperTrading()` first.
 
-First call returns `APPROVAL_REQUIRED` plus short-lived token and performs zero
+If the client supports MCP form elicitation, the server asks the user directly
+and the token never reaches the model; a declined or unanswered prompt returns
+`ACTION_DENIED` with zero chart writes. Otherwise the
+first call returns `APPROVAL_REQUIRED` plus short-lived token and performs zero
 chart writes. Tokens are process-local, scope-bound, single-use, and rejected
-after expiry, wrong-scope use, or replay. Agent/client remains responsible for
-waiting for actual user approval. Host `actionPolicy` still runs independently;
+after expiry, wrong-scope use, or replay. In that flow the agent/client remains
+responsible for waiting for actual user approval. Host `actionPolicy` still runs independently;
 MCP approval never overrides host denial.
 
 Completed paper same-key/same-payload retries return stored receipt without new

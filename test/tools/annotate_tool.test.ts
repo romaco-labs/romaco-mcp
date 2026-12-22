@@ -51,6 +51,11 @@ async function approvedAnnotate(
     error: { code: 'APPROVAL_REQUIRED' },
   });
   const parameters = challenge.raw.structuredContent.error.recovery.parameters;
+  // What the person is asked to approve must say what will be drawn, not only an id.
+  expect(parameters.verdict).toMatch(/^(long|short|stand_aside)$/);
+  if (parameters.verdict !== 'stand_aside') {
+    expect(parameters).toMatchObject({ entry: expect.any(Number), stop: expect.any(Number), target: expect.any(Number) });
+  }
   return callTool('romaco_annotate', {
     analysisId: parameters.analysisId,
     approvalToken: parameters.approvalToken,
@@ -204,6 +209,32 @@ describe('romaco_annotate (stage 2)', () => {
     }
   });
 
+  it.each([
+    ['another chart of the same dataset', { chartId: 'other-cell' }, 'APPROVAL_INVALID'],
+    ['a chart of another symbol', { symbol: 'TSLA', datasetId: 'dataset-tsla' }, 'CHART_CONTEXT_MISMATCH'],
+  ])('writes nothing when %s is live after the approval, without expectedChartId', async (_name, change, code) => {
+    loadSession(uptrendCandles(220, 100, 0.6));
+    const { callTool, close } = await createTestClient();
+    try {
+      const challenge = await callTool('romaco_annotate');
+      const { analysisId, approvalToken, expectedChartId } =
+        (challenge.raw.structuredContent as any).error.recovery.parameters;
+      expect(expectedChartId).toBe('primary');
+      const other = { ...ANNOTATE_BINDING, ...change };
+      vi.spyOn(bridge, 'chartId', 'get').mockReturnValue(other.chartId);
+      vi.spyOn(bridge, 'binding', 'get').mockReturnValue(other);
+      vi.mocked(bridge.getContext).mockResolvedValue(v2ChartContext({
+        symbol: other.symbol, resolution: '1d',
+        visibleCandles: [{ timestamp: CHART_ANCHOR, open: 105, high: 115, low: 95, close: 110, volume: 1_100 }],
+      }, other));
+      const res = await callTool('romaco_annotate', { analysisId, approvalToken });
+      expect(res.raw.structuredContent).toMatchObject({ error: { code } });
+      expect(drawDrawings()).toHaveLength(0);
+    } finally {
+      await close();
+    }
+  });
+
   it('errors with guidance when the chart bridge is not connected', async () => {
     loadSession(uptrendCandles(220, 100, 0.6));
     vi.mocked(bridge.getContext).mockRejectedValue(
@@ -211,8 +242,10 @@ describe('romaco_annotate (stage 2)', () => {
     );
     const { callTool, close } = await createTestClient();
     try {
-      const res = await approvedAnnotate(callTool);
+      // Nobody is asked to approve a drawing that has no chart to go to.
+      const res = await callTool('romaco_annotate');
       expect(res.isError).toBe(true);
+      expect(res.raw.structuredContent).toMatchObject({ error: { code: 'CHART_NOT_CONNECTED' } });
       expect(res.text).toMatch(/McpBridge|No chart connected/i);
       expect(drawDrawings()).toHaveLength(0);
     } finally {

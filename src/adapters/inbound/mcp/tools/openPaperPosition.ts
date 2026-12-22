@@ -4,6 +4,7 @@ import { ApplicationError } from '../../../../application/errors.js';
 import type { ApprovalPort, ApprovalScope } from '../../../../application/ports/approval.js';
 import type { OpenPaperPositionUseCase } from '../../../../application/use-cases/openPaperPosition.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
+import { PERSON_APPROVAL_NOTE } from '../personApproval.js';
 import type { RegisterContractToolOptions } from '../contracts.js';
 import { openPaperPositionDataSchema } from '../outputSchemas.js';
 
@@ -38,7 +39,8 @@ export function registerOpenPaperPosition(
         'Open a simulated paper position on the exact live chart; never routes a real order or money. ' +
         'Requires caller-supplied idempotencyKey and one-time approval token scoped to full payload and ' +
         'chart identity. First call returns a challenge with zero chart writes. Exact completed retries ' +
-        'return the stored receipt; same key with changed payload fails with IDEMPOTENCY_CONFLICT.',
+        'return the stored receipt; same key with changed payload fails with IDEMPOTENCY_CONFLICT.' +
+        PERSON_APPROVAL_NOTE,
       inputSchema: z.object({
         side: z.enum(['long', 'short']),
         quantity: z.number().finite().positive(),
@@ -101,7 +103,6 @@ export function registerOpenPaperPosition(
               parameters: {
                 approvalToken: challenge.token,
                 expiresAt: challenge.expiresAt,
-                idempotencyKey,
                 chartId: prepared.identity.chartId,
                 symbol: prepared.identity.symbol!,
                 timeframe: prepared.identity.timeframe!,
@@ -111,6 +112,8 @@ export function registerOpenPaperPosition(
                 quantity,
                 ...(stopLoss === undefined ? {} : { stopLoss }),
                 ...(takeProfit === undefined ? {} : { takeProfit }),
+                // Free text from the caller: last, so that it cannot push the real values out of sight.
+                idempotencyKey,
               },
             },
           });

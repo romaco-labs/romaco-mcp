@@ -7,6 +7,7 @@ import {
   type ContractToolOutcome,
   type RegisterContractToolOptions,
 } from './contracts.js';
+import { withPersonApproval } from './personApproval.js';
 import { ROMACO_TOOL_CATALOG_BY_NAME, type RomacoToolName } from './toolCatalog.js';
 
 export interface CatalogContractConfig<
@@ -46,7 +47,7 @@ export function registerCatalogContractTool<
       risk: catalog.risk,
       contractVersion: config.contractVersion,
     },
-    handler,
+    withPersonApproval(server, catalog.title, Object.keys(config.inputSchema.shape), handler),
     options,
   );
 }

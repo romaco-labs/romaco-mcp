@@ -1,5 +1,6 @@
-import { VIEWPORT_STUDIES } from '../../../../application/visibleStudy.js';
+import { VIEWPORT_STUDIES, type VisibleStudy } from '../../../../application/visibleStudy.js';
 import type { ApplyVisibleStudyUseCase } from '../../../../application/use-cases/visibleChartStudy.js';
+import type { TimestampUnit } from '../../../../domain/dataset/normalizeRawCandles.js';
 import type { ApprovalPort } from '../../../../application/ports/approval.js';
 import { ApplicationError } from '../../../../application/errors.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -7,6 +8,7 @@ import { z } from 'zod';
 import { PATTERN_KINDS, type PatternHit } from '../../../../compression/types.js';
 import type { DrawPatternUseCase } from '../../../../application/use-cases/drawPattern.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
+import { PERSON_APPROVAL_NOTE } from '../personApproval.js';
 import type { RegisterContractToolOptions, ToolWarning } from '../contracts.js';
 import { drawPatternDataSchema } from '../outputSchemas.js';
 
@@ -33,6 +35,18 @@ function describePattern(pattern: PatternHit) {
   };
 }
 
+/** What the person approves: each drawing with its prices and dates. Long outlines show both ends and a count. */
+function describeDrawings(drawings: VisibleStudy['drawings'], unit: TimestampUnit | null): string[] {
+  const anchor = ({ timestamp, price }: { timestamp: number; price: number }) =>
+    `${Number(price.toPrecision(8))} @ ${new Date(unit === 'seconds' ? timestamp * 1000 : timestamp).toISOString().slice(0, 16)}Z`;
+  return drawings.map(({ drawingType, label, points }) => {
+    const shown = points.length <= 8
+      ? points.map(anchor)
+      : [anchor(points[0]), `${points.length - 2} more`, anchor(points[points.length - 1])];
+    return `${label ?? drawingType}: ${shown.join(', ')}`;
+  });
+}
+
 export function registerDrawPattern(
   server: McpServer,
   useCase: DrawPatternUseCase,
@@ -45,7 +59,8 @@ export function registerDrawPattern(
     {
       description: DESCRIPTION + ' Alternatively pass viewport from a romaco_get_visible_candles study preview. This mode rechecks the exact visible OHLCV and full identity. ' +
         'Viewport head_shoulders and cup_handle draw observed anchors. Report an asOf earlier than lastBarTimestamp as a historical formation. ' +
-        'Omit its approvalToken for a confirmation challenge, then retry only after the user approves.',
+        'Omit its approvalToken for a confirmation challenge, then retry only after the user approves.' +
+        PERSON_APPROVAL_NOTE,
       inputSchema: z.object({
         viewport: z.object({
           study: z.enum(VIEWPORT_STUDIES),
@@ -69,11 +84,12 @@ export function registerDrawPattern(
         const { study, proposalId, approvalToken } = input.viewport;
         const scope = { action: 'romaco_draw_pattern.viewport', resourceId: proposalId };
         if (!approvalToken) {
-          const { identity } = await visible.apply.validate(study, proposalId);
+          const { identity, proposal } = await visible.apply.validate(study, proposalId);
           const challenge = visible.approvals.issue(scope);
           throw new ApplicationError('APPROVAL_REQUIRED', 'Ask the user to approve the reviewed viewport proposal.', {
             recovery: { action: 'request_approval', instruction: 'After explicit approval retry with the returned viewport object.',
-              parameters: { viewport: { study, proposalId, approvalToken: challenge.token }, identity: { ...identity }, expiresAt: challenge.expiresAt } },
+              parameters: { viewport: { study, proposalId, approvalToken: challenge.token }, identity: { ...identity },
+                drawings: describeDrawings(proposal.drawings, proposal.timestampUnit), expiresAt: challenge.expiresAt } },
           });
         }
         if (visible.approvals.consume(scope, approvalToken) !== 'approved') {

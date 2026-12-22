@@ -127,7 +127,10 @@ describe('OpenPaperPositionUseCase', () => {
     const input = { side: 'long' as const, quantity: 1, idempotencyKey: 'paper-retry' };
     const first = await context.useCase.prepare(input);
     if (first.kind !== 'ready') throw new Error('fixture unexpectedly replayed');
-    await expect(context.useCase.execute(first)).rejects.toMatchObject({ code: 'ACTION_DENIED' });
+    await expect(context.useCase.execute(first)).rejects.toMatchObject({
+      code: 'ACTION_DENIED',
+      message: 'Chart rejected approved paper position: denied',
+    });
 
     await expect(context.useCase.prepare(input)).rejects.toMatchObject({
       code: 'ACTION_DENIED',
