@@ -15,9 +15,9 @@ type AddDrawing = Extract<ChartCommand, { action: 'addDrawing' }>;
  * the session already holds chart-unit timestamps).
  */
 
-// Pattern geometry sits BETWEEN annotate's faint context and its bold trade
-// box: clearly visible, but not shouting.
-const STYLE_SHAPE: AddDrawing['style'] = { color: '#9C27B0', lineWidth: 1, lineStyle: 'solid', opacity: 0.55 };
+// The formation is what the user asked to see. This color keeps at least 3:1
+// contrast against the dark and the light chart background.
+export const STYLE_SHAPE: AddDrawing['style'] = { color: '#AB47BC', lineWidth: 2, lineStyle: 'solid', opacity: 0.9 };
 // Silhouettes are plain polylines. The chart's `path` template is a market
 // structure tool that labels every vertex HH/HL/LH/LL, which buries a formation
 // outline under dozens of labels.

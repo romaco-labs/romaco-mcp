@@ -1,11 +1,11 @@
 import { linregXY } from '../compression/fit.js';
 import { findLevels } from '../compression/levels.js';
-import { breachedSinceCompletion, detectHeadShoulders, detectPatterns, findSwings, selectRecentPatterns } from '../compression/patterns.js';
+import { breachedSinceCompletion, detectHeadShoulders, detectPatterns, selectRecentPatterns } from '../compression/patterns.js';
 import { detectCupHandle } from '../compression/cup.js';
 import { buildScanContext } from '../compression/scanContext.js';
 import type { Candle, LevelDetail, PatternHit } from '../compression/types.js';
 import type { ChartCommand } from '../domain/chart/model.js';
-import { SILHOUETTE, mapPatternToDrawings } from './patternDrawings.js';
+import { SILHOUETTE, STYLE_SHAPE, mapPatternToDrawings } from './patternDrawings.js';
 
 export const VIEWPORT_STUDIES = ['resistance', 'fibonacci', 'channel', 'head_shoulders', 'cup_handle'] as const;
 export type ViewportStudy = typeof VIEWPORT_STUDIES[number];
@@ -62,11 +62,11 @@ function observedFormation(study: Formation, view: Candle[], result: VisibleStud
     const bars = end === view.length ? view : view.slice(Math.max(0, end - 128), end);
     const asOf = bars[bars.length - 1].timestamp;
     let matches: PatternHit[];
+    const ctx = buildScanContext(bars);
     if (study === 'cup_handle') {
-      const ctx = buildScanContext(bars);
       matches = detectCupHandle(bars, ctx.zigzag, ctx.lastAtr);
     } else {
-      matches = detectHeadShoulders(findSwings(bars)).filter(hit => hit.kind === study);
+      matches = detectHeadShoulders(ctx.swings, ctx.lastAtr).filter(hit => hit.kind === study);
     }
     const recent = selectRecentPatterns(matches, bars[0].timestamp, asOf)
       .filter(hit => !breachedSinceCompletion(hit, bars));
@@ -86,7 +86,7 @@ function observedFormation(study: Formation, view: Candle[], result: VisibleStud
       const lows = bars.filter(c => c.timestamp > left.ts && c.timestamp < right.ts)
         .map(c => ({ timestamp: c.timestamp, price: c.low }));
       result.drawings.unshift({ action: 'addDrawing', groupId: result.groupId, drawingType: SILHOUETTE,
-        label: 'Cup rims and observed lows', points: [
+        label: 'Cup rims and observed lows', style: STYLE_SHAPE, points: [
           { timestamp: left.ts, price: left.price }, ...lows, { timestamp: right.ts, price: right.price },
         ] });
     }
