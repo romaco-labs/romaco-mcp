@@ -17,8 +17,9 @@ ticker with the MCP's deterministic tools, and draw the result on the live chart
 
 1. **Fetch market data SERVER-SIDE only.** A browser `fetch` to Yahoo fails with
    CORS, and a hand-rolled proxy gets `429`. Use the **`yahoo-finance2`** library
-   (v3) inside a Vite dev-server middleware — it handles Yahoo's cookie/crumb
-   handshake and retries (it is the same library the MCP uses internally).
+   (v4, Node.js 22 or newer) inside a Vite dev-server middleware — it handles
+   Yahoo's cookie/crumb handshake and retries (it is the same library the MCP
+   uses internally).
 2. **No `<StrictMode>`.** Its dev-only double mount/unmount tears down the
    `McpBridge` WebSocket ("WebSocket is closed before the connection is
    established"). Render the app without it.
@@ -34,7 +35,7 @@ ticker with the MCP's deterministic tools, and draw the result on the live chart
 
 ### 1. Scaffold the chart app
 - Vite + React + TypeScript project (wherever the user asks).
-- Install: `romaco-charts`, `react`, `react-dom`, `yahoo-finance2@^3`.
+- Install: `romaco-charts`, `react`, `react-dom`, `yahoo-finance2@^4`.
 - **`vite.config.ts`** — a plugin exposing `GET /api/<symbol>-daily`, server-side:
   ```ts
   import YahooFinance from 'yahoo-finance2'

@@ -26,6 +26,7 @@ window) so the finished scan is **revealed, not popped**.
 ## Run
 
 ```bash
+# Requires Node.js 22 or newer.
 # Install dependencies, then inject a verified State V2 chart tarball.
 npm install
 npm install --no-save /absolute/path/to/romaco-charts-1.0.0.tgz
