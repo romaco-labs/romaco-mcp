@@ -216,7 +216,8 @@ describe('yfinance source against the installed yahoo-finance2', () => {
   async function loadRealSource(status: number, body: unknown) {
     vi.resetModules();
     vi.doUnmock('yahoo-finance2');
-    vi.stubGlobal('fetch', async () => new Response(JSON.stringify(body), { status }));
+    const text = typeof body === 'string' ? body : JSON.stringify(body);
+    vi.stubGlobal('fetch', async () => new Response(text, { status }));
     return (await import('../../src/data/sources/yfinance.js')).yfinance;
   }
 
@@ -264,5 +265,26 @@ describe('yfinance source against the installed yahoo-finance2', () => {
   ])('keeps the message for a Yahoo %i error', async (status, code, description, expected) => {
     const source = await loadRealSource(status, { chart: { result: null, error: { code, description } } });
     await expect(source.fetchCandles(request)).rejects.toThrow(expected);
+  });
+
+  const yahooError = (code: string, description: string) => ({ chart: { result: null, error: { code, description } } });
+
+  it.each([
+    ['plain text', 'Too Many Requests\r\n'],
+    ['JSON', yahooError('Too Many Requests', 'Too Many Requests')],
+  ])('reports a 429 with a %s body as a rate limit', async (_kind, body) => {
+    const source = await loadRealSource(429, body);
+    await expect(source.fetchCandles(request)).rejects.toThrow(/^Yahoo Finance rate-limited the request/);
+  });
+
+  it.each([
+    [500, 'Failed to generate a response'],
+    [500, 'Request 429 failed, reduce your rate'],
+    [400, yahooError('Bad Request', "Data doesn't exist for startDate = 1642900000, endDate = 1642986400")],
+    [404, yahooError('Not Found', 'No data found for Corporate Bond')],
+  ])('does not report a %i error as a rate limit because of its text', async (status, body) => {
+    const source = await loadRealSource(status, body);
+    const text = typeof body === 'string' ? body : body.chart.error.description;
+    await expect(source.fetchCandles(request)).rejects.toThrow(text);
   });
 });
