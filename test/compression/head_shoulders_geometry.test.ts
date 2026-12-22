@@ -36,6 +36,8 @@ describe.each([['top', false], ['inverse', true]] as const)('head and shoulders 
 
   it('rejects a lone spike whose shoulders barely leave the neckline', () => {
     expect(detect([100.45, 100.05, 112.05, 100.05, 100.45], inverse, 0.68)).toHaveLength(0);
+    // Clear of the noise in price terms, yet under 3 % of the height of the figure.
+    expect(detect([101.7, 100, 160.1, 100, 101.7], inverse, 3.2)).toHaveLength(0);
   });
 
   it('anchors the neckline on the deepest swing between the peaks, not the first one', () => {
@@ -70,6 +72,7 @@ describe.each([['top', false], ['inverse', true]] as const)('head and shoulders 
       .map((s) => ({ ...s, price: s.price - 300 }));
     expect(detectHeadShoulders(shift([109, 100, 110, 100, 109]), ATR)).toHaveLength(0);
     expect(detectHeadShoulders(shift([105, 100, 110, 100, 105]), ATR)).toHaveLength(1);
+    expect(detectHeadShoulders(shift([290, 250, 310, 250, 262]), ATR)).toHaveLength(0);
   });
 
   it('falls back to the price band when there is no ATR yet', () => {

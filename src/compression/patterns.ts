@@ -19,6 +19,8 @@ export function findSwings(candles: Candle[], lookback = 3): Swing[] {
 
 /** Shoulders halfway up the head are the textbook shape; a higher head scores no better. */
 const HS_FULL_PROMINENCE = 0.5;
+/** Shoulders lower than this share of the height leave a lone spike, whatever its size. */
+const HS_MIN_SHOULDER = 0.1;
 
 /**
  * Geometry shared by the top and the inverse, measured as distance past the neckline.
@@ -42,7 +44,10 @@ function headShouldersConfidence(
   const past = (s: Swing, from: number): number => side * (s.price - from);
   if ([left, right].some((s) => past(s, neckLeft.price) <= 0 || past(s, neckRight.price) <= 0)) return null;
 
-  const height = past(head, (neckLeft.price + neckRight.price) / 2);
+  const neckline = (neckLeft.price + neckRight.price) / 2;
+  const height = past(head, neckline);
+  if (Math.min(past(left, neckline), past(right, neckline)) < HS_MIN_SHOULDER * height) return null;
+
   const prominence = Math.min(past(head, left.price), past(head, right.price)) / height;
   const symmetry = 1 - Math.abs(left.price - right.price) / height;
   return Math.max(0.5, Math.min(1, prominence / HS_FULL_PROMINENCE, symmetry));
@@ -75,7 +80,7 @@ export function detectHeadShoulders(swings: Swing[], atr: number): PatternHit[] 
     if (head.price <= left.price || head.price <= right.price) continue;
 
     // Shoulders should be roughly equal (within 5%)
-    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(left.price, right.price);
+    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(Math.abs(left.price), Math.abs(right.price));
     if (shoulderDiff > 0.05) continue;
 
     // Find 2 lows: one between left-head, one between head-right (neckline)
@@ -112,7 +117,7 @@ export function detectHeadShoulders(swings: Swing[], atr: number): PatternHit[] 
     const right = lows[i + 2];
     if (head.price >= left.price || head.price >= right.price) continue;
 
-    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(left.price, right.price);
+    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(Math.abs(left.price), Math.abs(right.price));
     if (shoulderDiff > 0.05) continue;
 
     const lhHigh = necklineSwing(highs, left.index, head.index);
