@@ -1,7 +1,7 @@
 [
   {
     "kind": "head_shoulders",
-    "confidence": 0.754401468958388,
+    "confidence": 0.8547611200028041,
     "points": [
       {
         "ts": 1772461800,
@@ -34,7 +34,7 @@
   },
   {
     "kind": "head_shoulders",
-    "confidence": 0.9499005223800143,
+    "confidence": 0.8251995108359914,
     "points": [
       {
         "ts": 1777555800,

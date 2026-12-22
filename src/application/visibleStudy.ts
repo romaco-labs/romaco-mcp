@@ -1,6 +1,6 @@
 import { linregXY } from '../compression/fit.js';
 import { findLevels } from '../compression/levels.js';
-import { breachedSinceCompletion, detectHeadShoulders, detectPatterns, findSwings, selectRecentPatterns } from '../compression/patterns.js';
+import { breachedSinceCompletion, detectHeadShoulders, detectPatterns, selectRecentPatterns } from '../compression/patterns.js';
 import { detectCupHandle } from '../compression/cup.js';
 import { buildScanContext } from '../compression/scanContext.js';
 import type { Candle, LevelDetail, PatternHit } from '../compression/types.js';
@@ -62,11 +62,11 @@ function observedFormation(study: Formation, view: Candle[], result: VisibleStud
     const bars = end === view.length ? view : view.slice(Math.max(0, end - 128), end);
     const asOf = bars[bars.length - 1].timestamp;
     let matches: PatternHit[];
+    const ctx = buildScanContext(bars);
     if (study === 'cup_handle') {
-      const ctx = buildScanContext(bars);
       matches = detectCupHandle(bars, ctx.zigzag, ctx.lastAtr);
     } else {
-      matches = detectHeadShoulders(findSwings(bars)).filter(hit => hit.kind === study);
+      matches = detectHeadShoulders(ctx.swings, ctx.lastAtr).filter(hit => hit.kind === study);
     }
     const recent = selectRecentPatterns(matches, bars[0].timestamp, asOf)
       .filter(hit => !breachedSinceCompletion(hit, bars));
