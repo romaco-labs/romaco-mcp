@@ -2,15 +2,17 @@ import type { McpServer, RegisteredTool } from '@modelcontextprotocol/sdk/server
 import { z } from 'zod';
 import {
   registerContractTool,
+  type ContractObjectSchema,
   type ContractToolExecutionContext,
   type ContractToolOutcome,
   type RegisterContractToolOptions,
 } from './contracts.js';
+import { withPersonApproval } from './personApproval.js';
 import { ROMACO_TOOL_CATALOG_BY_NAME, type RomacoToolName } from './toolCatalog.js';
 
 export interface CatalogContractConfig<
-  InputSchema extends z.AnyZodObject,
-  DataSchema extends z.AnyZodObject,
+  InputSchema extends ContractObjectSchema,
+  DataSchema extends ContractObjectSchema,
 > {
   description: string;
   inputSchema: InputSchema;
@@ -19,8 +21,8 @@ export interface CatalogContractConfig<
 }
 
 export function registerCatalogContractTool<
-  InputSchema extends z.AnyZodObject,
-  DataSchema extends z.AnyZodObject,
+  InputSchema extends ContractObjectSchema,
+  DataSchema extends ContractObjectSchema,
 >(
   server: McpServer,
   name: RomacoToolName,
@@ -45,7 +47,7 @@ export function registerCatalogContractTool<
       risk: catalog.risk,
       contractVersion: config.contractVersion,
     },
-    handler,
+    withPersonApproval(server, catalog.title, Object.keys(config.inputSchema.shape), handler),
     options,
   );
 }

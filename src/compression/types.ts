@@ -56,6 +56,10 @@ export interface LevelsSummary {
   detail?: { support: LevelDetail[]; resistance: LevelDetail[] };
 }
 
+export interface DetailedLevelsSummary extends LevelsSummary {
+  detail: { support: LevelDetail[]; resistance: LevelDetail[] };
+}
+
 export interface MomentumSummary {
   rsi: number | null;                           // current RSI(14); null before MIN_RSI_CANDLES
   rsi_state: 'overbought' | 'oversold' | 'neutral' | 'insufficient_data';

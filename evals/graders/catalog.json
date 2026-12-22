@@ -26,8 +26,13 @@
   },
   {
     "id": "claims",
-    "status": "planned",
+    "status": "runnable",
     "description": "Match numeric claims from an actual agent final answer to tool evidence within task tolerances."
+  },
+  {
+    "id": "agent-transcript",
+    "status": "runnable",
+    "description": "Validate model, tool-call, tool-result, and final-answer ordering in one agent transcript."
   },
   {
     "id": "trace",
@@ -48,6 +53,11 @@
     "id": "identity",
     "status": "runnable",
     "description": "Check chartId, datasetId, analysisId, symbol, and timeframe bindings."
+  },
+  {
+    "id": "state-v2-reconnect",
+    "status": "runnable",
+    "description": "Require exact four-field reconnect identity, chartStateVersion 2 capability, unchanged desired state, and zero incompatible writes."
   },
   {
     "id": "recovery",

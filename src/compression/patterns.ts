@@ -5,7 +5,7 @@ import { buildScanContext, type ScanContext } from './scanContext.js';
 import { detectChannels, detectWedges } from './channels.js';
 import { detectCupHandle, detectRoundingBottom } from './cup.js';
 import { detectHarmonics } from './harmonics.js';
-import { detectDoubleTriple } from './doubles.js';
+import { aligned, detectDoubleTriple } from './doubles.js';
 import { detectGaps } from './gaps.js';
 
 /**
@@ -17,11 +17,57 @@ export function findSwings(candles: Candle[], lookback = 3): Swing[] {
   return findCandleSwings(candles, lookback);
 }
 
+/** Shoulders halfway up the head are the textbook shape; a higher head scores no better. */
+const HS_FULL_PROMINENCE = 0.5;
+/** Shoulders lower than this share of the height leave a lone spike, whatever its size. */
+const HS_MIN_SHOULDER = 0.1;
+
+/**
+ * Geometry shared by the top and the inverse, measured as distance past the neckline.
+ * Returns null when the swings are not a head and two shoulders:
+ *   - a head level with a shoulder is a double or triple test (same rule as doubles.ts);
+ *   - a shoulder level with the trough beside it is no shoulder, only a spike's base;
+ *   - both shoulders must sit past both neckline swings.
+ * Confidence is the weaker of head prominence and shoulder symmetry, each relative to
+ * the height of the formation so it means the same on any instrument and timeframe.
+ * It is floored at 0.5: read that value as "passes the gates, weak shape".
+ */
+function headShouldersConfidence(
+  left: Swing, neckLeft: Swing, head: Swing, neckRight: Swing, right: Swing, atr: number,
+): number | null {
+  // With no ATR yet (short series) only the price band can tell levels apart.
+  const noise = atr > 0 ? atr : Infinity;
+  if (aligned([head.price, left.price], noise) || aligned([head.price, right.price], noise)) return null;
+  if (aligned([left.price, neckLeft.price], noise) || aligned([right.price, neckRight.price], noise)) return null;
+
+  const side = head.kind === 'high' ? 1 : -1;
+  const past = (s: Swing, from: number): number => side * (s.price - from);
+  if ([left, right].some((s) => past(s, neckLeft.price) <= 0 || past(s, neckRight.price) <= 0)) return null;
+
+  const neckline = (neckLeft.price + neckRight.price) / 2;
+  const height = past(head, neckline);
+  if (Math.min(past(left, neckline), past(right, neckline)) < HS_MIN_SHOULDER * height) return null;
+
+  const prominence = Math.min(past(head, left.price), past(head, right.price)) / height;
+  const symmetry = 1 - Math.abs(left.price - right.price) / height;
+  return Math.max(0.5, Math.min(1, prominence / HS_FULL_PROMINENCE, symmetry));
+}
+
+/** The deepest swing strictly between two indexes: the trough of a top, the peak of an inverse. */
+function necklineSwing(swings: Swing[], from: number, to: number): Swing | undefined {
+  let extreme: Swing | undefined;
+  for (const s of swings) {
+    if (s.index <= from || s.index >= to) continue;
+    if (!extreme || (s.kind === 'low' ? s.price < extreme.price : s.price > extreme.price)) extreme = s;
+  }
+  return extreme;
+}
+
 /**
  * Head & Shoulders: 3 highs, middle higher than other two, neckline = lows between.
  * Inverse: 3 lows, middle lower than other two.
  */
-function detectHeadShoulders(swings: Swing[]): PatternHit[] {
+export function detectHeadShoulders(swings: Swing[], atr: number): PatternHit[] {
   const out: PatternHit[] = [];
   const highs = swings.filter(s => s.kind === 'high');
   const lows = swings.filter(s => s.kind === 'low');
@@ -34,20 +80,20 @@ function detectHeadShoulders(swings: Swing[]): PatternHit[] {
     if (head.price <= left.price || head.price <= right.price) continue;
 
     // Shoulders should be roughly equal (within 5%)
-    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(left.price, right.price);
+    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(Math.abs(left.price), Math.abs(right.price));
     if (shoulderDiff > 0.05) continue;
 
     // Find 2 lows: one between left-head, one between head-right (neckline)
-    const lhLow = lows.find(l => l.index > left.index && l.index < head.index);
-    const hrLow = lows.find(l => l.index > head.index && l.index < right.index);
+    const lhLow = necklineSwing(lows, left.index, head.index);
+    const hrLow = necklineSwing(lows, head.index, right.index);
     if (!lhLow || !hrLow) continue;
 
     // Neckline = avg of two lows. Target = head height below neckline.
     const neckline = (lhLow.price + hrLow.price) / 2;
     const target = neckline - (head.price - neckline);
 
-    // Confidence based on shoulder symmetry
-    const confidence = Math.max(0.5, 1 - shoulderDiff * 10);
+    const confidence = headShouldersConfidence(left, lhLow, head, hrLow, right, atr);
+    if (confidence === null) continue;
 
     out.push({
       kind: 'head_shoulders',
@@ -71,16 +117,17 @@ function detectHeadShoulders(swings: Swing[]): PatternHit[] {
     const right = lows[i + 2];
     if (head.price >= left.price || head.price >= right.price) continue;
 
-    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(left.price, right.price);
+    const shoulderDiff = Math.abs(left.price - right.price) / Math.max(Math.abs(left.price), Math.abs(right.price));
     if (shoulderDiff > 0.05) continue;
 
-    const lhHigh = highs.find(h => h.index > left.index && h.index < head.index);
-    const hrHigh = highs.find(h => h.index > head.index && h.index < right.index);
+    const lhHigh = necklineSwing(highs, left.index, head.index);
+    const hrHigh = necklineSwing(highs, head.index, right.index);
     if (!lhHigh || !hrHigh) continue;
 
     const neckline = (lhHigh.price + hrHigh.price) / 2;
     const target = neckline + (neckline - head.price);
-    const confidence = Math.max(0.5, 1 - shoulderDiff * 10);
+    const confidence = headShouldersConfidence(left, lhHigh, head, hrHigh, right, atr);
+    if (confidence === null) continue;
 
     out.push({
       kind: 'inverse_head_shoulders',
@@ -216,7 +263,7 @@ export function detectPatterns(candles: Candle[], lookback = 3): PatternHit[] {
   const cup = detectCupHandle(candles, zz, lastAtr);
   const rounding = cup.length ? [] : detectRoundingBottom(candles, zz, lastAtr);
   const hits = [
-    ...detectHeadShoulders(swings),
+    ...detectHeadShoulders(swings, lastAtr),
     ...detectDoubleTriple(candles, zz, lastAtr),
     ...detectTriangles(swings),
     ...detectFlags(candles),

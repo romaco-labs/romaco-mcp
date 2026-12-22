@@ -1,6 +1,6 @@
 {
   "name": "@romaco/mcp",
-  "version": "0.0.6",
+  "version": "0.1.0",
   "mcpName": "io.github.romaco-labs/romaco-mcp",
   "description": "MCP server for romaco-charts — control your trading chart from Claude, Cursor, or any MCP-compatible AI agent",
   "type": "module",
@@ -8,7 +8,8 @@
     "romaco-mcp": "dist/index.js"
   },
   "exports": {
-    ".": "./dist/index.js"
+    ".": "./dist/index.js",
+    "./viewport": "./dist/application/visibleStudy.js"
   },
   "files": [
     "dist"
@@ -25,23 +26,25 @@
     "test:coverage": "vitest run --coverage",
     "eval:validate": "node scripts/validate-evals.mjs",
     "eval:offline": "npm run build && node scripts/run-offline-evals.mjs",
+    "eval:live": "npm run build && node --env-file-if-exists=.env.local scripts/run-live-evals.mjs",
     "verify:release-version": "node scripts/verify-release-version.mjs",
     "bench": "vitest bench --run"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.0",
     "ws": "^8.20.1",
-    "yahoo-finance2": "^3.14.1",
-    "zod": "^3.24.0"
+    "yahoo-finance2": "^4.0.6",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@types/node": "^22.0.0",
     "@types/ws": "^8.5.0",
     "typescript": "^5.8.0",
     "vitest": "^4.1.6"
   },
   "peerDependencies": {
-    "romaco-charts": ">=1.0.3"
+    "romaco-charts": "^2.0.0"
   },
   "peerDependenciesMeta": {
     "romaco-charts": {
@@ -49,7 +52,7 @@
     }
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=22.0.0"
   },
   "keywords": [
     "mcp",

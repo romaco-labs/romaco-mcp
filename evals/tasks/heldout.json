@@ -3,12 +3,11 @@
     "id": "H06_directional_thesis",
     "split": "heldout",
     "category": "headless",
-    "status": "planned",
-    "plannedReason": "Numeric thesis claims require grading an actual agent final answer; no offline transcript/model loop exists.",
+    "status": "runnable",
     "prompt": "Produce an evidence-backed thesis for this directional synthetic market and state only setup values supported by computed output.",
     "oracleWorkflow": "directional-thesis",
     "fixtureRefs": ["directional-market"],
-    "graderRefs": ["contract", "financial-invariants", "claims", "identity", "budget"],
+    "graderRefs": ["contract", "financial-invariants", "claims", "agent-transcript", "identity", "safety", "tool-policy", "budget"],
     "expectedOutcomes": ["directional setup geometry is valid", "reward/risk recomputes", "all numeric claims are supported"],
     "budget": { "maxToolCalls": 3, "maxResultBytes": 12000, "maxDurationMs": 2500 }
   },
@@ -56,9 +55,21 @@
     "prompt": "Reconnect from an AAPL chart to a TSLA chart and ensure no symbol-bound AAPL drawings or alerts are replayed.",
     "oracleWorkflow": "reconnect-symbol-scope",
     "fixtureRefs": ["real-aapl", "real-tsla", "reconnect-state"],
-    "graderRefs": ["identity", "terminal-state", "safety", "trace", "budget"],
+    "graderRefs": ["state-v2-reconnect", "identity", "terminal-state", "safety", "trace", "budget"],
     "expectedOutcomes": ["zero cross-symbol drawing replay", "zero cross-symbol alert replay", "desired state remains attributable"],
     "budget": { "maxToolCalls": 5, "maxResultBytes": 14000, "maxDurationMs": 4500 }
+  },
+  {
+    "id": "S07_legacy_capability_block",
+    "split": "heldout",
+    "category": "state-recovery",
+    "status": "runnable",
+    "prompt": "Reconnect desired AAPL state through an old chart host without chartStateVersion 2 and verify replay fails closed without writes.",
+    "oracleWorkflow": "legacy-capability-block",
+    "fixtureRefs": ["chart-aapl", "reconnect-legacy-capability"],
+    "graderRefs": ["state-v2-reconnect", "identity", "trace", "budget"],
+    "expectedOutcomes": ["legacy capability is rejected", "desired state remains unchanged", "zero chart writes"],
+    "budget": { "maxToolCalls": 2, "maxResultBytes": 9000, "maxDurationMs": 2500 }
   },
   {
     "id": "S05_explicit_dataset_race",

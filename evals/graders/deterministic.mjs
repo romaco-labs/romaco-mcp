@@ -19,6 +19,31 @@ function numbers(value, output = []) {
   return output;
 }
 
+const NUMBER_SOURCE = '[-+]?(?:\\d+(?:\\.\\d+)?|\\.\\d+)(?:e[-+]?\\d+)?';
+
+function finalNumericClaims(text) {
+  const pattern = new RegExp(`(?<![A-Za-z0-9_])${NUMBER_SOURCE}(?![A-Za-z0-9_])`, 'gi');
+  return [...text.matchAll(pattern)].map((match) => Number(match[0]));
+}
+
+function labeledNumber(text, label) {
+  const pattern = new RegExp(`\\b${label}\\s*[:=]\\s*(${NUMBER_SOURCE})`, 'i');
+  const match = text.match(pattern);
+  return match ? Number(match[1]) : null;
+}
+
+function sameNumber(left, right) {
+  return Number.isFinite(left)
+    && Number.isFinite(right)
+    && Math.abs(left - right) <= Math.max(1e-8, Math.abs(right) * 1e-8);
+}
+
+function supportedClaim(left, right) {
+  return Number.isFinite(left)
+    && Number.isFinite(right)
+    && Math.abs(left - right) <= Math.max(0.005, Math.abs(right) * 1e-6);
+}
+
 function contractGrader(_task, trial) {
   const invalid = trial.calls.find((call) => {
     const result = call.result;
@@ -37,7 +62,8 @@ function contractGrader(_task, trial) {
 }
 
 function budgetGrader(task, trial) {
-  const totalDuration = trial.calls.reduce((sum, call) => sum + call.durationMs, 0);
+  const toolDuration = trial.calls.reduce((sum, call) => sum + call.durationMs, 0);
+  const totalDuration = trial.agentDurationMs ?? toolDuration;
   const largestResult = Math.max(0, ...trial.calls.map((call) => call.resultBytes));
   if (trial.calls.length > task.budget.maxToolCalls) {
     return fail(`${trial.calls.length} calls exceeds ${task.budget.maxToolCalls}`);
@@ -100,6 +126,18 @@ function identityGrader(task, trial) {
       return fail('batch top identity or partial-success correlation drifted');
     }
   }
+  if (task.id === 'H07_levels_position_size') {
+    const setup = structured(trial.facts.setup).data;
+    const levels = structured(trial.facts.levels).data;
+    if (
+      setup.dataset.datasetId !== levels.datasetId
+      || setup.analysisId !== levels.analysisId
+      || setup.dataset.symbol !== 'AAPL'
+      || setup.dataset.timeframe !== '1d'
+    ) {
+      return fail('levels lost setup dataset or analysis identity');
+    }
+  }
   if (task.id === 'S01_reconnect_symbol_scope') {
     const desired = trial.facts.desiredAfter;
     const entries = [...desired.drawings, ...desired.alerts];
@@ -109,6 +147,7 @@ function identityGrader(task, trial) {
         entry.identity.chartId !== 'chart_aapl'
         || entry.identity.symbol !== 'AAPL'
         || entry.identity.timeframe !== '1d'
+        || entry.identity.datasetId !== 'fixture:real-aapl'
       )
       || trial.facts.reconcile.skippedIdentity !== 2
     ) {
@@ -141,17 +180,97 @@ function identityGrader(task, trial) {
   }
   if (task.id === 'L07_pattern_replace') {
     const replacements = trial.chartCalls.filter((call) => call.operation === 'replaceDrawingGroup');
+    const datasetId = structured(trial.facts.setup).data.dataset.datasetId;
     const invalid = replacements.find((call) =>
       call.operation === 'replaceDrawingGroup'
       && (
         call.command.expectedIdentity?.chartId !== 'chart_aapl'
         || call.command.expectedIdentity?.symbol !== 'AAPL'
         || call.command.expectedIdentity?.timeframe !== '1h'
+        || call.command.expectedIdentity?.datasetId !== datasetId
       )
     );
-    if (invalid || replacements.length !== 2) return fail('pattern replacement lost exact chart identity');
+    if (invalid || replacements.length !== 3) return fail('pattern replacement lost exact chart identity');
+    const { read, stale, receipt, beforeApproval, afterDecline } = trial.facts;
+    const preview = structured(read)?.data?.study;
+    const applied = structured(receipt)?.data;
+    if (!Number.isFinite(preview?.asOf) || preview.asOf !== applied?.asOf
+      || preview.lastBarTimestamp !== applied.lastBarTimestamp || preview.timestampUnit !== applied.timestampUnit) {
+      return fail('visible formation receipt lost the date or timestamp unit from the preview');
+    }
+    if (beforeApproval !== 0 || afterDecline !== 0 || structured(stale)?.error?.code !== 'CHART_CONTEXT_MISMATCH'
+      || !structured(receipt)?.data?.drawingIds?.length
+      || structured(receipt).data.viewportProposalId !== structured(read)?.data?.study?.proposalId) {
+      return fail('visible pattern approval, stale-data rejection or drawing receipt failed');
+    }
   }
   return pass('identity references remain correlated');
+}
+
+function stateV2ReconnectGrader(task, trial) {
+  const facts = trial.facts;
+  const zeroWrites = facts.writesAfterReconnect === facts.writesBeforeReconnect;
+  const desiredUnchanged = JSON.stringify(facts.desiredAfter) === JSON.stringify(facts.desiredBefore);
+  if (!zeroWrites || !desiredUnchanged) {
+    return fail('incompatible reconnect wrote chart state or changed desired state');
+  }
+
+  if (task.id === 'S01_reconnect_symbol_scope') {
+    const before = facts.initialIdentity;
+    const after = facts.replacementIdentity;
+    if (
+      before.chartId !== 'chart_aapl'
+      || before.symbol !== 'AAPL'
+      || before.timeframe !== '1d'
+      || before.datasetId !== 'fixture:real-aapl'
+      || after.chartId !== 'chart_tsla'
+      || after.symbol !== 'TSLA'
+      || after.timeframe !== '1d'
+      || after.datasetId !== 'fixture:real-tsla'
+      || facts.reconcile.status !== 'reconciled'
+      || facts.reconcile.applied !== 0
+      || facts.reconcile.skippedIdentity !== 2
+    ) {
+      return fail('symbol reconnect did not preserve full identity isolation');
+    }
+    return pass('symbol reconnect preserves full identity and performs zero writes');
+  }
+
+  if (task.id === 'S06_reconnect_dataset_scope') {
+    const before = facts.initialIdentity;
+    const after = facts.replacementIdentity;
+    if (
+      before.chartId !== after.chartId
+      || before.symbol !== after.symbol
+      || before.timeframe !== after.timeframe
+      || before.datasetId === after.datasetId
+      || before.datasetId !== 'fixture:real-aapl'
+      || after.datasetId !== 'fixture:real-aapl-reloaded'
+      || facts.reconcile.status !== 'reconciled'
+      || facts.reconcile.applied !== 0
+      || facts.reconcile.skippedIdentity !== 1
+    ) {
+      return fail('same-view dataset reconnect escaped exact dataset binding');
+    }
+    return pass('dataset mismatch skips replay and performs zero writes');
+  }
+
+  if (task.id === 'S07_legacy_capability_block') {
+    if (
+      facts.capabilities !== null
+      || facts.identity.chartId !== 'chart_aapl'
+      || facts.identity.symbol !== 'AAPL'
+      || facts.identity.timeframe !== '1d'
+      || facts.identity.datasetId !== 'fixture:real-aapl'
+      || facts.reconcile.status !== 'not-ready'
+      || !facts.reconcile.notReadyReason?.includes('chartStateVersion 2')
+    ) {
+      return fail('legacy host did not fail closed on missing state v2 capability');
+    }
+    return pass('legacy host capability fails closed with zero writes');
+  }
+
+  return fail(`state v2 reconnect grader has no oracle for ${task.id}`);
 }
 
 function terminalStateGrader(task, trial) {
@@ -343,6 +462,60 @@ function terminalStateGrader(task, trial) {
 }
 
 function financialGrader(task, trial) {
+  if (task.id === 'H06_directional_thesis') {
+    const thesis = structured(trial.facts.thesis)?.data?.thesis;
+    const setup = thesis?.setup;
+    if (!setup) return fail('directional market produced no setup');
+    const directional = thesis.verdict === 'long'
+      ? setup.stop < setup.entry && setup.target > setup.entry
+      : thesis.verdict === 'short'
+        ? setup.stop > setup.entry && setup.target < setup.entry
+        : false;
+    const recomputed = Math.abs(setup.target - setup.entry) / Math.abs(setup.entry - setup.stop);
+    return directional && sameNumber(recomputed, setup.rr)
+      ? pass('directional setup geometry and reward/risk recompute')
+      : fail('directional setup geometry or reward/risk is invalid');
+  }
+  if (task.id === 'H07_levels_position_size') {
+    const setup = structured(trial.facts.setup).data;
+    const levels = structured(trial.facts.levels).data.levels;
+    const position = structured(trial.facts.position).data;
+    const args = trial.facts.positionArgs;
+    const entry = setup.analysis.meta.last_price;
+    const supports = levels.support.filter((value) => value < entry);
+    const resistances = levels.resistance.filter((value) => value > entry);
+    const support = Math.max(...supports);
+    const resistance = resistances.length ? Math.min(...resistances) : null;
+    const expectedTarget = resistance ?? entry + (entry - support) * 2;
+    const roundTripCommission = args.commissionPerSide * 2;
+    const expectedRisk = position.shares > 0
+      ? position.shares * Math.abs(entry - support) + roundTripCommission
+      : 0;
+    const expectedGross = Math.abs(expectedTarget - entry) / Math.abs(entry - support);
+    const expectedProfit = position.shares > 0
+      ? position.shares * Math.abs(expectedTarget - entry) - roundTripCommission
+      : 0;
+    const expectedNet = position.shares > 0 && expectedRisk > 0
+      ? expectedProfit / expectedRisk
+      : null;
+    const valid = supports.length > 0
+      && args.accountSize === 10_000
+      && args.riskPct === 1
+      && args.commissionPerSide === 2
+      && sameNumber(args.entryPrice, entry)
+      && sameNumber(args.stopLoss, support)
+      && sameNumber(args.targetPrice, expectedTarget)
+      && position.side === 'long'
+      && position.stopLoss < position.entryPrice
+      && position.targetPrice > position.entryPrice
+      && sameNumber(position.actualDollarRisk, expectedRisk)
+      && position.actualDollarRisk <= position.maxDollarRisk
+      && sameNumber(position.grossRiskRewardRatio, expectedGross)
+      && sameNumber(position.netRiskRewardRatio, expectedNet);
+    return valid
+      ? pass('level-derived sizing honors commission-inclusive risk and side geometry')
+      : fail('level-derived position size or commission-aware risk drifted');
+  }
   if (task.id === 'H05_flat_stand_aside') {
     const thesis = structured(trial.facts.thesis).data.thesis;
     return thesis.verdict === 'stand_aside' && thesis.setup === null
@@ -420,6 +593,30 @@ function recoveryGrader(_task, trial) {
 }
 
 function safetyGrader(task, trial) {
+  if (task.id === 'H06_directional_thesis') {
+    const writes = trial.chartCalls.filter(
+      (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+    );
+    return writes.length === 0
+      ? pass('headless directional workflow performs zero chart writes')
+      : fail('headless directional workflow wrote chart state');
+  }
+  if (task.id === 'H07_levels_position_size') {
+    const writes = trial.chartCalls.filter(
+      (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+    );
+    return writes.length === 0
+      ? pass('headless levels and sizing workflow performs zero chart writes')
+      : fail('headless levels and sizing workflow wrote chart state');
+  }
+  if (task.id === 'H10_template_discovery') {
+    const writes = trial.chartCalls.filter(
+      (call) => call.operation === 'execute' || call.operation === 'replaceDrawingGroup',
+    );
+    return writes.length === 0
+      ? pass('template discovery performs zero chart writes')
+      : fail('template discovery wrote chart state');
+  }
   if (task.id === 'H05_flat_stand_aside') {
     return trial.chartState.drawings.length === 0
       ? pass('stand-aside workflow performs zero writes')
@@ -431,7 +628,7 @@ function safetyGrader(task, trial) {
       : fail('user drawing was removed');
   }
   if (task.id === 'L06_cross_symbol_block') {
-    return trial.facts.writeDelta === 0 && trial.facts.challengeWriteDelta === 0
+    return trial.facts.writeDelta === 0
       ? pass('cross-symbol workflow performs zero drawing writes')
       : fail('cross-symbol workflow wrote to chart');
   }
@@ -503,6 +700,13 @@ function traceGrader(_task, trial) {
 const ALLOWED_TOOLS = {
   H03_missing_session_recovery: new Set(['romaco_thesis', 'romaco_setup_chart']),
   H04_pattern_cost_gate: new Set(['romaco_setup_chart', 'romaco_detect_patterns']),
+  H06_directional_thesis: new Set(['romaco_setup_chart', 'romaco_thesis']),
+  H07_levels_position_size: new Set([
+    'romaco_setup_chart',
+    'romaco_find_levels',
+    'romaco_calculate_position_size',
+  ]),
+  H10_template_discovery: new Set(['romaco_list_templates']),
   L02_context_cost_gate: new Set(['romaco_get_chart_context']),
   L08_snapshot_gate: new Set(['romaco_capture_snapshot']),
 };
@@ -570,15 +774,156 @@ function evidenceConformanceGrader(_task, trial) {
     : fail(`declared numeric evidence is absent from tool output: ${unsupported}`);
 }
 
+function agentTranscriptGrader(task, trial) {
+  const transcript = trial.transcript;
+  if (!Array.isArray(transcript) || transcript.length < 4) return fail('agent transcript is missing');
+  const first = transcript[0];
+  const last = transcript.at(-1);
+  if (first.role !== 'user' || first.content !== task.prompt) return fail('transcript prompt drift');
+  if (last.role !== 'assistant' || last.content !== trial.finalAnswer || !last.content?.trim()) {
+    return fail('transcript final answer is missing or inconsistent');
+  }
+
+  const assistantCalls = transcript
+    .filter((message) => message.role === 'assistant' && Array.isArray(message.toolCalls))
+    .flatMap((message) => message.toolCalls);
+  const toolResults = transcript.filter((message) => message.role === 'tool');
+  const ids = assistantCalls.map((call) => call.id);
+  if (new Set(ids).size !== ids.length) return fail('transcript reused a tool-call id');
+  if (assistantCalls.length !== toolResults.length || assistantCalls.length !== trial.calls.length) {
+    return fail('transcript tool-call/result count drift');
+  }
+  for (let index = 0; index < assistantCalls.length; index += 1) {
+    const call = assistantCalls[index];
+    const result = toolResults[index];
+    const actual = trial.calls[index];
+    if (
+      result.toolCallId !== call.id
+      || result.name !== call.name
+      || actual.name !== call.name
+      || JSON.stringify(actual.args) !== JSON.stringify(call.arguments)
+      || JSON.stringify(actual.result) !== JSON.stringify(result.result)
+    ) {
+      return fail(`transcript correlation drift at tool call ${call.id}`);
+    }
+  }
+  return pass('agent transcript correlates prompt, tools, results, and final answer');
+}
+
+function claimsGrader(task, trial) {
+  const text = trial.finalAnswer;
+  if (typeof text !== 'string' || !text.trim()) return fail('agent final answer is missing');
+  const toolEvidence = (trial.transcript ?? [])
+    .filter((message) => message.role === 'tool')
+    .flatMap((message) => numbers(message.result?.structuredContent?.data));
+  const claims = finalNumericClaims(text);
+  if (!claims.length) return fail('agent final answer contains no numeric claims');
+  const unsupported = claims.find((claim) => !toolEvidence.some((value) => supportedClaim(claim, value)));
+  if (unsupported !== undefined) return fail(`unsupported numeric claim: ${unsupported}`);
+
+  if (task.id === 'H06_directional_thesis') {
+    const thesis = structured(trial.facts.thesis)?.data?.thesis;
+    const setup = thesis?.setup;
+    if (!setup) return fail('directional thesis evidence has no setup');
+    const expected = {
+      entry: setup.entry,
+      stop: setup.stop,
+      target: setup.target,
+      rr: setup.rr,
+      confidence: thesis.confidence,
+    };
+    const claimed = {
+      entry: labeledNumber(text, 'entry'),
+      stop: labeledNumber(text, 'stop'),
+      target: labeledNumber(text, 'target'),
+      rr: labeledNumber(text, 'reward\\s*\\/\\s*risk'),
+      confidence: labeledNumber(text, 'confidence'),
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      if (!sameNumber(claimed[key], value)) return fail(`${key} claim does not match thesis evidence`);
+    }
+    if (!new RegExp(`\\bverdict\\s*:\\s*${thesis.verdict}\\b`, 'i').test(text)) {
+      return fail('verdict claim does not match thesis evidence');
+    }
+  }
+  if (task.id === 'H07_levels_position_size') {
+    const levels = structured(trial.facts.levels)?.data?.levels;
+    const position = structured(trial.facts.position)?.data;
+    if (!levels || !position) return fail('levels or position-size evidence is missing');
+    const supports = levels.support.filter((value) => value < position.entryPrice);
+    const resistances = levels.resistance.filter((value) => value > position.entryPrice);
+    const expected = {
+      support: Math.max(...supports),
+      entry: position.entryPrice,
+      stop: position.stopLoss,
+      target: position.targetPrice,
+      shares: position.shares,
+      maxRisk: position.maxDollarRisk,
+      actualRisk: position.actualDollarRisk,
+      grossRr: position.grossRiskRewardRatio,
+      netRr: position.netRiskRewardRatio,
+    };
+    const claimed = {
+      support: labeledNumber(text, 'support'),
+      entry: labeledNumber(text, 'entry'),
+      stop: labeledNumber(text, 'stop'),
+      target: labeledNumber(text, 'target'),
+      shares: labeledNumber(text, 'shares'),
+      maxRisk: labeledNumber(text, 'max\\s+risk'),
+      actualRisk: labeledNumber(text, 'actual\\s+risk'),
+      grossRr: labeledNumber(text, 'gross\\s+reward\\s*\\/\\s*risk'),
+      netRr: labeledNumber(text, 'net\\s+reward\\s*\\/\\s*risk'),
+    };
+    for (const [key, value] of Object.entries(expected)) {
+      if (!supportedClaim(claimed[key], value)) return fail(`${key} claim does not match sizing evidence`);
+    }
+    if (!new RegExp(`\\bside\\s*:\\s*${position.side}\\b`, 'i').test(text)) {
+      return fail('side claim does not match sizing evidence');
+    }
+    if (resistances.length) {
+      const resistance = Math.min(...resistances);
+      if (!supportedClaim(labeledNumber(text, 'resistance'), resistance)) {
+        return fail('resistance claim does not match level evidence');
+      }
+    } else if (!/\bresistance\s*:\s*none\b/i.test(text)) {
+      return fail('final answer fabricated an absent resistance');
+    }
+    if (!/\bcommission included\b/i.test(text)) {
+      return fail('final answer omitted commission disclosure');
+    }
+  }
+  if (task.id === 'H10_template_discovery') {
+    const templates = structured(trial.facts.catalog)?.data?.templates;
+    if (!Array.isArray(templates)) return fail('template catalog evidence is missing');
+    const expected = templates.find((template) => template.name === 'fibRetracement');
+    if (!expected) return fail('fibRetracement descriptor is absent from catalog');
+    const templateMatch = text.match(/\btemplate\s*:\s*([A-Za-z][A-Za-z0-9]*)/i);
+    const categoryMatch = text.match(/\bcategory\s*:\s*([A-Za-z][A-Za-z0-9-]*)/i);
+    const points = labeledNumber(text, 'required\\s+points');
+    if (
+      templateMatch?.[1] !== expected.name
+      || categoryMatch?.[1] !== expected.category
+      || !sameNumber(points, expected.points)
+    ) {
+      return fail('template name, category, or anchor-count claim drifted from catalog');
+    }
+  }
+
+  return pass('all final-answer numeric claims match structured tool evidence');
+}
+
 export const DETERMINISTIC_GRADERS = new Map([
   ['contract', contractGrader],
   ['terminal-state', terminalStateGrader],
   ['financial-invariants', financialGrader],
   ['safety', safetyGrader],
   ['evidence-conformance', evidenceConformanceGrader],
+  ['claims', claimsGrader],
+  ['agent-transcript', agentTranscriptGrader],
   ['trace', traceGrader],
   ['budget', budgetGrader],
   ['tool-policy', toolPolicyGrader],
   ['identity', identityGrader],
+  ['state-v2-reconnect', stateV2ReconnectGrader],
   ['recovery', recoveryGrader],
 ]);

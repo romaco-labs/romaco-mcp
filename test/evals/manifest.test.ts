@@ -6,30 +6,30 @@ import {
 } from '../../evals/manifest.mjs';
 
 describe('agent eval manifest', () => {
-  it('defines exactly 28 valid tasks across required splits and categories', () => {
+  it('defines exactly 30 valid tasks across required splits and categories', () => {
     const summary = validateEvalManifest();
     expect(summary).toMatchObject({
-      total: 28,
-      bySplit: { dev: 20, heldout: 8 },
+      total: 30,
+      bySplit: { dev: 21, heldout: 9 },
       byCategory: {
         headless: 10,
         live: 8,
-        'state-recovery': 5,
+        'state-recovery': 7,
         approval: 3,
         degraded: 2,
       },
-      runnable: 24,
-      planned: 4,
-      graderCount: 11,
-      fixtureCount: 14,
+      runnable: 29,
+      planned: 1,
+      graderCount: 13,
+      fixtureCount: 16,
     });
-    expect(EXPECTED_EVAL_COUNTS.total).toBe(28);
+    expect(EXPECTED_EVAL_COUNTS.total).toBe(30);
   });
 
   it('keeps all task IDs and oracle workflow IDs unique', () => {
     const { tasks } = loadEvalManifest();
-    expect(new Set(tasks.map((task) => task.id)).size).toBe(28);
-    expect(new Set(tasks.map((task) => task.oracleWorkflow)).size).toBe(28);
+    expect(new Set(tasks.map((task) => task.id)).size).toBe(30);
+    expect(new Set(tasks.map((task) => task.oracleWorkflow)).size).toBe(30);
   });
 
   it('rejects duplicate tasks instead of silently skewing metrics', () => {
@@ -51,6 +51,7 @@ describe('agent eval manifest', () => {
 
   it('rejects runnable tasks backed by planned graders', () => {
     const manifest = loadEvalManifest();
+    manifest.graders.find((grader) => grader.id === 'claims').status = 'planned';
     manifest.tasks[0] = { ...manifest.tasks[0], graderRefs: ['claims', 'budget'] };
     expect(() => validateEvalManifest(manifest)).toThrow(/references non-runnable grader: claims/);
   });

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { createTestClient } from './_client.js';
+import { createTestClient, v2ChartContext } from './_client.js';
 import { bridge } from '../../src/bridge.js';
 import { chartState } from '../../src/chartState.js';
 import { session } from '../../src/session.js';
@@ -11,14 +11,25 @@ import type { LoadResponse } from '../../src/data/types.js';
 import type { BridgeAction, BridgeAgentDrawingInput } from '../../src/types.js';
 import type { ChartPort } from '../../src/application/ports/chart.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 import { registerDrawPattern } from '../../src/tools/draw_pattern.js';
+import { DrawPatternUseCase } from '../../src/application/use-cases/drawPattern.js';
+import { LegacySessionDatasetSource } from '../../src/bootstrap/LegacySessionDatasetSource.js';
+import { LegacyChartJournal } from '../../src/bootstrap/LegacyChartJournal.js';
 
 // Chart speaks milliseconds; the MCP session candles are unix seconds. The
 // tool must sniff the mismatch and scale pattern timestamps ×1000.
 const CHART_ANCHOR = 1_700_000_000_000;
+const PATTERN_BINDING = {
+  chartId: 'primary', symbol: 'TEST', resolution: '1h', datasetId: 'dataset-test',
+  capabilities: { chartStateVersion: 2 as const },
+};
 
 function loadSession(candles: LoadResponse['candles'], symbol = 'TEST'): void {
-  session.setLastLoad({ source: 'raw', symbol, timeframe: '1h', candles, fetched_at: Date.now() });
+  session.setLastLoad({
+    datasetId: createDatasetId(`dataset-${symbol.toLowerCase()}`),
+    source: 'raw', symbol, timeframe: '1h', candles, fetched_at: Date.now(),
+  });
 }
 
 function allActions(): BridgeAction[] {
@@ -46,11 +57,12 @@ const chartCandle = (timestamp: number, low = 90, high = 131) => ({
 
 beforeEach(() => {
   vi.spyOn(bridge, 'chartId', 'get').mockReturnValue('primary');
-  vi.spyOn(bridge, 'getContext').mockResolvedValue({
+  vi.spyOn(bridge, 'binding', 'get').mockReturnValue(PATTERN_BINDING);
+  vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext({
     symbol: 'TEST',
     resolution: '1h',
     visibleCandles: [chartCandle(CHART_ANCHOR - 86_400_000), chartCandle(CHART_ANCHOR)],
-  });
+  }, PATTERN_BINDING));
   vi.spyOn(bridge, 'executeAction').mockResolvedValue({ success: true });
 });
 
@@ -68,6 +80,18 @@ describe('romaco_draw_pattern', () => {
       const res = await callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       expect(res.isError).toBe(false);
       expect(res.text).toMatch(/Drew head_shoulders/);
+      expect(res.raw.structuredContent).toMatchObject({
+        status: 'partial',
+        data: {
+          chartId: 'primary',
+          datasetId: 'dataset-test',
+          symbol: 'TEST',
+          timeframe: '1h',
+          pattern: { kind: 'head_shoulders' },
+          groupId: 'romaco-mcp/pattern/hs',
+          replaced: true,
+        },
+      });
 
       // Atomic family replace is the FIRST bridge action.
       expect(allActions()[0]).toMatchObject({
@@ -77,7 +101,7 @@ describe('romaco_draw_pattern', () => {
 
       const draws = drawDrawings();
       expect(draws.some((d) => d.drawingType === 'trendline')).toBe(true); // neckline
-      expect(draws.some((d) => d.drawingType === 'path')).toBe(true); // silhouette
+      expect(draws.some((d) => d.drawingType === 'brush')).toBe(true); // silhouette
       expect(draws.some((d) => d.label === 'head_shoulders target')).toBe(true);
       expect(draws.some((d) => d.label === 'head_shoulders invalidation')).toBe(true);
       expect(draws.every((d) => d.groupId === 'romaco-mcp/pattern/hs')).toBe(true);
@@ -126,6 +150,16 @@ describe('romaco_draw_pattern', () => {
       const res = await callTool('romaco_draw_pattern', { kind: 'double_top' });
       expect(res.isError).toBe(false);
       expect(res.text).toMatch(/No recent double_top.*nothing drawn/);
+      expect(res.raw.structuredContent).toMatchObject({
+        status: 'noop',
+        data: {
+          chartId: null,
+          datasetId: 'dataset-test',
+          pattern: null,
+          drawingCount: 0,
+          replaced: false,
+        },
+      });
       expect(allActions()).toHaveLength(0); // not even a group remove
     } finally {
       await close();
@@ -134,16 +168,18 @@ describe('romaco_draw_pattern', () => {
 
   it('refuses to draw when the chart shows a different symbol', async () => {
     loadSession(headShouldersCandles(), 'AAPL');
-    vi.mocked(bridge.getContext).mockResolvedValue({
+    const binding = { ...PATTERN_BINDING, symbol: 'NVDA', datasetId: 'dataset-nvda' };
+    vi.spyOn(bridge, 'binding', 'get').mockReturnValue(binding);
+    vi.mocked(bridge.getContext).mockResolvedValue(v2ChartContext({
       symbol: 'NVDA',
       resolution: '1h',
       visibleCandles: [chartCandle(CHART_ANCHOR)],
-    });
+    }, binding));
     const { callTool, close } = await createTestClient();
     try {
       const res = await callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
       expect(res.isError).toBe(true);
-      expect(res.text).toMatch(/NVDA.*AAPL|chart shows/i);
+      expect(res.text).toMatch(/dataset-aapl|identity/i);
       expect(drawDrawings()).toHaveLength(0);
     } finally {
       await close();
@@ -156,14 +192,16 @@ describe('romaco_draw_pattern', () => {
     let contextRequested!: () => void;
     const requested = new Promise<void>((resolve) => { contextRequested = resolve; });
     const release = new Promise<void>((resolve) => { releaseContext = resolve; });
+    const binding = { ...PATTERN_BINDING, symbol: 'TSLA', datasetId: 'dataset-tsla' };
+    vi.spyOn(bridge, 'binding', 'get').mockReturnValue(binding);
     vi.mocked(bridge.getContext).mockImplementationOnce(async () => {
       contextRequested();
       await release;
-      return {
+      return v2ChartContext({
         symbol: 'TSLA',
         resolution: '1h',
         visibleCandles: [chartCandle(CHART_ANCHOR)],
-      };
+      }, binding);
     });
 
     const { callTool, close } = await createTestClient();
@@ -175,7 +213,7 @@ describe('romaco_draw_pattern', () => {
 
       const result = await drawing;
       expect(result.isError).toBe(true);
-      expect(result.text).toMatch(/TSLA.*AAPL|chart shows/i);
+      expect(result.text).toMatch(/dataset-aapl|identity/i);
       expect(allActions()).toHaveLength(0);
       expect(chartState.snapshot().drawingGroups).toHaveLength(0);
     } finally {
@@ -209,14 +247,14 @@ describe('romaco_draw_pattern', () => {
 
   it('pins the Y range when the projected target falls outside the visible candles', async () => {
     loadSession(headShouldersCandles()); // target ≈ 70, below the fixture's lows
-    vi.mocked(bridge.getContext).mockResolvedValue({
+    vi.mocked(bridge.getContext).mockResolvedValue(v2ChartContext({
       symbol: 'TEST',
       resolution: '1h',
       visibleCandles: [
         chartCandle(CHART_ANCHOR - 86_400_000, 90, 131),
         chartCandle(CHART_ANCHOR, 92, 130),
       ],
-    });
+    }, PATTERN_BINDING));
     const { callTool, close } = await createTestClient();
     try {
       const res = await callTool('romaco_draw_pattern', { kind: 'head_shoulders' });
@@ -275,7 +313,10 @@ describe('romaco_draw_pattern', () => {
 
   it('fails closed when a ChartPort returns success:false instead of throwing', async () => {
     loadSession(headShouldersCandles());
-    const identity = { chartId: createChartId('typed-port'), symbol: 'TEST', timeframe: '1h' as const };
+    const identity = {
+      chartId: createChartId('typed-port'), symbol: 'TEST', timeframe: '1h' as const,
+      datasetId: createDatasetId('dataset-test'),
+    };
     const chart: ChartPort = {
       isConnected: () => true,
       getIdentity: async () => identity,
@@ -288,7 +329,14 @@ describe('romaco_draw_pattern', () => {
       captureSnapshot: async (format) => ({ format, dataUrl: '' }),
     };
     const server = new McpServer({ name: 'draw-pattern-port-test', version: '0.0.0' });
-    registerDrawPattern(server, chart);
+    registerDrawPattern(
+      server,
+      new DrawPatternUseCase(
+        new LegacySessionDatasetSource(),
+        chart,
+        new LegacyChartJournal(),
+      ),
+    );
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     await server.connect(serverTransport);
     const client = new Client({ name: 'test', version: '0.0.0' }, { capabilities: {} });

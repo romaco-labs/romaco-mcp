@@ -129,16 +129,19 @@ Datasets, analyses, and charts have explicit identities:
 ```text
 DatasetRecord: datasetId + symbol + timeframe + source + candles
 AnalysisRecord: analysisId + datasetId + provider + exact output
-ChartIdentity: chartId + symbol + timeframe/datasetId when available
+ChartIdentityV2: chartId + symbol + timeframe + datasetId
 ```
 
 Active-record lookup exists for backward compatibility, not as durable workflow
 identity. New composed workflows should pass `datasetId` and `analysisId`.
-Price- or timestamp-bound chart writes must fail closed when chart identity does
-not match analysis identity.
+Every chart write and reconnect replay requires complete `ChartIdentityV2`, a
+paired authenticated binding, fresh context with `chartStateVersion:2`, and exact
+dataset equality. Legacy/incomplete hosts remain readable but cannot mutate.
 
 High-impact writes use scoped, one-time approval capabilities at MCP inbound
-boundary. Approval does not replace host policy. Paper-position idempotency is a
+boundary. When the client supports form elicitation, `personApproval.ts` puts the
+challenge to the user and keeps the token inside the process; other clients get
+the two-step token challenge. Approval does not replace host policy. Paper-position idempotency is a
 process-local adapter contract, not durable exactly-once execution. Drawing
 clear plans target only reserved agent groups and preserve user-owned state.
 

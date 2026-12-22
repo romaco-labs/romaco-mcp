@@ -46,14 +46,44 @@ jobs:
       - name: Test (release gate)
         run: npm test
 
+      - name: Run local evaluations
+        run: |
+          npm run eval:validate
+          node scripts/run-offline-evals.mjs
+
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
 
-      - name: Inspect package contents
-        run: npm pack --dry-run
+      - name: Build and inspect exact release archive
+        id: pack
+        run: |
+          npm run verify:artifacts
+          mkdir -p "$RUNNER_TEMP/mcp-release-artifact"
+          npm pack --ignore-scripts --json --pack-destination "$RUNNER_TEMP/mcp-release-artifact" > "$RUNNER_TEMP/mcp-pack.json"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const [pack] = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/mcp-pack.json", "utf8"));
+            const allowed = new Set(["LICENSE", "README.md", "package.json"]);
+            const files = pack.files.map(({path}) => path);
+            if (files.some(file => (!allowed.has(file) && !file.startsWith("dist/")) || file.endsWith(".map"))) throw new Error("Unexpected contents in the MCP tarball");
+            if (!files.includes("dist/index.js")) throw new Error("Missing MCP executable");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "filename=" + pack.filename + "\n");
+          '
+          cd "$RUNNER_TEMP/mcp-release-artifact"
+          sha256sum *.tgz > SHA256SUMS
+
+      - name: Upload exact release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: romaco-mcp-${{ github.ref_name }}
+          path: ${{ runner.temp }}/mcp-release-artifact/
+          if-no-files-found: error
 
       - name: Stage on npm through OIDC
-        run: npm stage publish --access public
+        working-directory: ${{ runner.temp }}/mcp-release-artifact
+        run: |
+          sha256sum --check SHA256SUMS
+          npm stage publish "./${{ steps.pack.outputs.filename }}" --access public
 
       - name: Record next manual action
         run: |

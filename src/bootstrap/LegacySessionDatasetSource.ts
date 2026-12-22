@@ -7,6 +7,7 @@ export class LegacySessionDatasetSource implements ActiveDatasetSource {
     const load = session.getLastLoad();
     if (!load) return null;
     return {
+      ...(load.datasetId ? { datasetId: load.datasetId } : {}),
       source: load.source,
       symbol: load.symbol,
       timeframe: load.timeframe,

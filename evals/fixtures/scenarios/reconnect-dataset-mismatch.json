@@ -1,0 +1,18 @@
+{
+  "kind": "reconnect-sequence",
+  "initialChart": {
+    "chartId": "chart_aapl",
+    "symbol": "AAPL",
+    "timeframe": "1d",
+    "datasetId": "fixture:real-aapl",
+    "chartStateVersion": 2
+  },
+  "replacementChart": {
+    "chartId": "chart_aapl",
+    "symbol": "AAPL",
+    "timeframe": "1d",
+    "datasetId": "fixture:real-aapl-reloaded",
+    "chartStateVersion": 2
+  },
+  "expectedWrites": 0
+}

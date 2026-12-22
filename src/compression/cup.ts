@@ -78,16 +78,16 @@ export function detectCupHandle(candles: Candle[], zz: Swing[], atr: number): Pa
     // The cup bottom is a running min over [left.index, right.index]: extend
     // it incrementally as the left rim walks outward instead of rescanning
     // the whole span for every candidate pair.
-    let bottom = Infinity;
+    let bottomIndex = right.index;
     let scannedFrom = right.index + 1; // candles below this index not yet scanned
     for (let l = r - 1; l >= 0; l--) {
       const left = highs[l];
       for (let i = scannedFrom - 1; i >= left.index; i--) {
-        if (candles[i].low < bottom) bottom = candles[i].low;
+        if (candles[i].low <= candles[bottomIndex].low) bottomIndex = i;
       }
       scannedFrom = left.index;
       if (right.index - left.index < CUP_MIN_SPAN) continue;
-      const hit = evaluateCup(candles, left, right, atr, bottom);
+      const hit = evaluateCup(candles, left, right, atr, bottomIndex);
       if (hit) return [hit];
     }
   }
@@ -99,7 +99,7 @@ function evaluateCup(
   left: Swing,
   right: Swing,
   atr: number,
-  bottom: number,
+  bottomIndex: number,
 ): PatternHit | null {
   const n = candles.length;
   const cupSpan = right.index - left.index;
@@ -111,6 +111,7 @@ function evaluateCup(
   const rim = (left.price + right.price) / 2;
 
   // Depth from the lowest low inside the cup (running min from the caller).
+  const bottom = candles[bottomIndex].low;
   const depth = rim - bottom;
   if (depth < CUP_MIN_DEPTH_ATR * atr || depth > CUP_MAX_DEPTH_FRAC * rim) return null;
 
@@ -155,7 +156,7 @@ function evaluateCup(
 
   const points: PatternHit['points'] = [
     { ts: left.ts, price: left.price, role: 'left_rim' },
-    { ts: candles[Math.round(Math.min(Math.max(q.vertexX, left.index), right.index))].timestamp, price: bottom, role: 'cup_bottom' },
+    { ts: candles[bottomIndex].timestamp, price: bottom, role: 'cup_bottom' },
     { ts: right.ts, price: right.price, role: 'right_rim' },
     { ts: candles[handleLowIdx].timestamp, price: handleLow, role: 'handle_low' },
     { ts: candles[n - 1].timestamp, price: lastClose, role: 'handle_end' },

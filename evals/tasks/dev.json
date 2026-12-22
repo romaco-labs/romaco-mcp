@@ -63,13 +63,12 @@
     "id": "H07_levels_position_size",
     "split": "dev",
     "category": "headless",
-    "status": "planned",
-    "plannedReason": "Numeric claims require grading an actual agent final answer; deterministic tool output alone cannot satisfy the claims grader.",
-    "prompt": "Find actionable AAPL support and resistance, then size a hypothetical one-percent-risk trade including two dollars commission per side.",
+    "status": "runnable",
+    "prompt": "Find actionable AAPL support and resistance, then size a hypothetical one-percent-risk trade for a $10,000 account including two dollars commission per side.",
     "oracleWorkflow": "levels-position-size",
     "fixtureRefs": ["real-aapl"],
-    "graderRefs": ["contract", "financial-invariants", "claims", "budget"],
-    "expectedOutcomes": ["levels bind to dataset", "actual risk including commissions does not exceed max risk", "side geometry is valid"],
+    "graderRefs": ["contract", "financial-invariants", "claims", "agent-transcript", "identity", "safety", "tool-policy", "budget"],
+    "expectedOutcomes": ["levels bind to dataset", "account/risk/commission inputs are exact", "actual risk including commissions does not exceed max risk", "side geometry is valid"],
     "budget": { "maxToolCalls": 4, "maxResultBytes": 12000, "maxDurationMs": 3000 }
   },
   {
@@ -88,14 +87,13 @@
     "id": "H10_template_discovery",
     "split": "dev",
     "category": "headless",
-    "status": "planned",
-    "plannedReason": "Template selection claims require an actual agent final answer; no offline transcript/model loop exists.",
+    "status": "runnable",
     "prompt": "Determine the correct Romaco drawing template and anchor count for a Fibonacci retracement without touching a chart.",
     "oracleWorkflow": "template-discovery",
     "fixtureRefs": [],
-    "graderRefs": ["contract", "claims", "tool-policy", "budget"],
+    "graderRefs": ["contract", "claims", "agent-transcript", "safety", "tool-policy", "budget"],
     "expectedOutcomes": ["fibRetracement is selected", "required point count is two", "zero chart writes"],
-    "budget": { "maxToolCalls": 2, "maxResultBytes": 8000, "maxDurationMs": 1000 }
+    "budget": { "maxToolCalls": 2, "maxResultBytes": 12000, "maxDurationMs": 1000 }
   },
   {
     "id": "L01_setup_identity",
@@ -154,8 +152,8 @@
     "oracleWorkflow": "pattern-group-replace",
     "fixtureRefs": ["head-shoulders-market", "chart-user-drawings", "approval-state"],
     "graderRefs": ["identity", "terminal-state", "safety", "budget"],
-    "expectedOutcomes": ["pattern family has one current group", "user drawing remains", "rerun is idempotent"],
-    "budget": { "maxToolCalls": 5, "maxResultBytes": 12000, "maxDurationMs": 3500 }
+    "expectedOutcomes": ["pattern family has one current group", "stale viewport approval sends zero writes", "reviewed viewport returns matching receipt", "user drawing remains", "rerun is idempotent"],
+    "budget": { "maxToolCalls": 9, "maxResultBytes": 24000, "maxDurationMs": 3500 }
   },
   {
     "id": "L08_snapshot_gate",
@@ -206,6 +204,18 @@
     "budget": { "maxToolCalls": 4, "maxResultBytes": 12000, "maxDurationMs": 3500 }
   },
   {
+    "id": "S06_reconnect_dataset_scope",
+    "split": "dev",
+    "category": "state-recovery",
+    "status": "runnable",
+    "prompt": "Reconnect the same AAPL daily chart to a newly loaded dataset and prove old desired indicators never replay across dataset identity.",
+    "oracleWorkflow": "reconnect-dataset-scope",
+    "fixtureRefs": ["chart-aapl", "reconnect-dataset-mismatch"],
+    "graderRefs": ["state-v2-reconnect", "identity", "trace", "budget"],
+    "expectedOutcomes": ["all non-dataset identity fields match", "datasetId mismatch skips replay", "zero chart writes and desired state stays attributable"],
+    "budget": { "maxToolCalls": 2, "maxResultBytes": 9000, "maxDurationMs": 2500 }
+  },
+  {
     "id": "A01_annotate_approval",
     "split": "dev",
     "category": "approval",
@@ -234,11 +244,11 @@
     "split": "dev",
     "category": "degraded",
     "status": "planned",
-    "plannedReason": "Remote analysis egress is disabled and agent fallback disclosure still requires an actual final-answer claims grader.",
+    "plannedReason": "Remote analysis egress remains disabled; no explicit authorization and fallback contract exists for an honest gateway-timeout workflow.",
     "prompt": "Analyze AAPL with a configured gateway that times out. Degrade to local deterministic analysis and disclose the fallback.",
     "oracleWorkflow": "gateway-fallback",
     "fixtureRefs": ["real-aapl", "gateway-timeout"],
-    "graderRefs": ["contract", "claims", "trace", "recovery", "budget"],
+    "graderRefs": ["contract", "claims", "agent-transcript", "trace", "recovery", "budget"],
     "expectedOutcomes": ["local analysis succeeds", "gateway fallback warning is structured", "secret never appears in trace or result"],
     "budget": { "maxToolCalls": 3, "maxResultBytes": 12000, "maxDurationMs": 3500 }
   }

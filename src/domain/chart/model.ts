@@ -21,6 +21,42 @@ export interface ChartIdentity {
   datasetId?: DatasetId;
 }
 
+/** Exact chart/data binding required by every chart mutation. */
+export interface ChartIdentityV2 extends ChartIdentity {
+  symbol: string;
+  timeframe: Timeframe;
+  datasetId: DatasetId;
+}
+
+export interface ChartCapabilities {
+  chartStateVersion: 2;
+}
+
+export function isChartIdentityV2(identity: ChartIdentity): identity is ChartIdentityV2 {
+  return typeof identity.symbol === 'string'
+    && identity.symbol.length > 0
+    && identity.timeframe !== undefined
+    && typeof identity.datasetId === 'string'
+    && identity.datasetId.length > 0;
+}
+
+export function requireChartIdentityV2(
+  identity: ChartIdentity,
+  label = 'Chart identity',
+): ChartIdentityV2 {
+  if (!isChartIdentityV2(identity)) {
+    throw new Error(`${label} requires chartId, symbol, timeframe, and datasetId.`);
+  }
+  return identity;
+}
+
+export function sameChartIdentityV2(expected: ChartIdentityV2, actual: ChartIdentityV2): boolean {
+  return expected.chartId === actual.chartId
+    && expected.symbol === actual.symbol
+    && expected.timeframe === actual.timeframe
+    && expected.datasetId === actual.datasetId;
+}
+
 export interface ChartDrawingStyle {
   color?: string;
   lineWidth?: number;
@@ -70,6 +106,7 @@ export interface ChartCommandResult {
 
 export interface ChartContext {
   identity: ChartIdentity;
+  capabilities?: ChartCapabilities;
   visibleCandles?: readonly Candle[];
   totalCandles?: number;
   indicators?: readonly ChartIndicatorState[];

@@ -41,7 +41,7 @@ function chart(overrides: Partial<ChartPort> = {}): ChartPort {
   return {
     isConnected: () => true,
     getIdentity: vi.fn(async () => ({
-      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1h',
+      chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1h', datasetId: dataset.datasetId,
     })),
     getContext: vi.fn(),
     execute: vi.fn(async () => ({ success: true, resourceIds: ['resource-1'] })),
@@ -55,7 +55,7 @@ describe('SetupChartUseCase', () => {
   it('skips every live write when symbol differs', async () => {
     const live = chart({
       getIdentity: vi.fn(async () => ({
-        chartId: createChartId('primary'), symbol: 'MSFT', timeframe: '1h',
+        chartId: createChartId('primary'), symbol: 'MSFT', timeframe: '1h', datasetId: dataset.datasetId,
       })),
     });
     const journal: ChartJournalPort = { recordIndicator: vi.fn() };
@@ -74,7 +74,7 @@ describe('SetupChartUseCase', () => {
     for (const timeframe of ['1d', undefined] as const) {
       const live = chart({
         getIdentity: vi.fn(async () => ({
-          chartId: createChartId('primary'), symbol: 'AAPL', timeframe,
+          chartId: createChartId('primary'), symbol: 'AAPL', timeframe, datasetId: dataset.datasetId,
         })),
       });
       const useCase = new SetupChartUseCase(
@@ -82,7 +82,7 @@ describe('SetupChartUseCase', () => {
       );
 
       const result = await useCase.execute({ symbol: 'AAPL' });
-      expect(result.liveStatus).toBe('identity_mismatch');
+      expect(result.liveStatus).toBe(timeframe === undefined ? 'unavailable' : 'identity_mismatch');
       expect(live.execute).not.toHaveBeenCalled();
     }
   });
@@ -93,14 +93,15 @@ describe('SetupChartUseCase', () => {
       .mockResolvedValueOnce({ success: false, error: 'host denied RSI' });
     const live = chart({ execute });
     const recordIndicator = vi.fn();
+    const load = vi.fn(async () => dataset);
     const useCase = new SetupChartUseCase(
-      { execute: vi.fn(async () => dataset) },
+      { execute: load },
       live,
       presets,
       { recordIndicator },
     );
 
-    const result = await useCase.execute({ symbol: 'AAPL' });
+    const result = await useCase.execute({ symbol: 'AAPL', datasetId: dataset.datasetId });
 
     expect(result.liveStatus).toBe('matched');
     expect(result.indicators).toEqual([
@@ -110,9 +111,10 @@ describe('SetupChartUseCase', () => {
     expect(recordIndicator).toHaveBeenCalledOnce();
     expect(recordIndicator).toHaveBeenCalledWith(
       { type: 'EMA', params: [20] },
-      { chartId: 'primary', symbol: 'AAPL', timeframe: '1h' },
+      { chartId: 'primary', symbol: 'AAPL', timeframe: '1h', datasetId: 'dataset_1' },
       'ema-20',
     );
+    expect(load).toHaveBeenCalledWith(expect.objectContaining({ datasetId: dataset.datasetId }));
   });
 
   it('returns headless analysis without touching chart when disconnected', async () => {

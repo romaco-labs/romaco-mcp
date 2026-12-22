@@ -6,7 +6,7 @@
 
 ## Prerequisites
 
-- **Node.js >= 20** (the server is published as ESM and run with `npx`)
+- **Node.js >= 22** (tested on Node 22 and 24)
 - **An MCP client** — for example Claude Code, Claude Desktop, or Cursor
 
 You do **not** need a global install. The examples below run the server on demand with `npx`.
@@ -94,7 +94,7 @@ Beyond headless analysis, the agent can drive a **live** browser chart — add i
 
 **Requirements**
 
-- `romaco-charts >= 1.0.0-beta.6`
+- A `romaco-charts` release exposing State V2 identity and `chartStateVersion:2`
 - The bridge talks to the MCP server over **WebSocket port 7399** (configurable — see below)
 
 Mount `<McpBridge />` next to your `<TradingTerminal />` and pass it the terminal's ref:
@@ -106,21 +106,26 @@ import { TradingTerminal, McpBridge, type TradingTerminalRef } from 'romaco-char
 export function Terminal() {
   const chartRef = useRef<TradingTerminalRef | null>(null);
   const bridgeToken = getBridgeTokenFromRuntime();
+  const identity = {
+    chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: sharedDatasetId,
+  };
 
   return (
     <>
-      <TradingTerminal ref={chartRef} symbol="AAPL" />
-      <McpBridge chartRef={chartRef} security={{ mode: 'paired', token: bridgeToken }} />
+      <TradingTerminal ref={chartRef} symbol="AAPL" identity={identity} />
+      <McpBridge chartId={identity.chartId} chartRef={chartRef} security={{ mode: 'paired', token: bridgeToken }} />
     </>
   );
 }
 ```
 
-With the bridge connected, the chart-bridge tools become live. If the bridge is not mounted, those tools simply have nothing to talk to — the headless tools keep working regardless.
+`sharedDatasetId` must name the same candle dataset in chart and MCP workflow.
+Missing/mismatched identity or capability blocks writes; headless tools keep working.
 
-Four high-impact tools are intentionally two-step:
+Four high-impact tools require approval:
 
-- `romaco_annotate`: approval scope is exact `analysisId`.
+- `romaco_annotate`: approval scope is exact `analysisId` plus the live chart.
+  A chart that does not match the analysis is refused before approval.
 - `romaco_clear_drawings`: first call previews exact chart identity and current
   `romaco-mcp/*` groups. Retry with returned `planId` and `approvalToken`. Tool
   never sends global `clearDrawings`, so user-owned drawings remain untouched.
@@ -130,11 +135,15 @@ Four high-impact tools are intentionally two-step:
 - `romaco_open_paper_position`: caller must provide `idempotencyKey`. Approval
   scope includes exact chart identity, side, quantity, SL, TP, and key. Tool is
   visual paper simulation only; it cannot place real orders.
+  The host must call `chart.enablePaperTrading()` first.
 
-First call returns `APPROVAL_REQUIRED` plus short-lived token and performs zero
+If the client supports MCP form elicitation, the server asks the user directly
+and the token never reaches the model; a declined or unanswered prompt returns
+`ACTION_DENIED` with zero chart writes. Otherwise the
+first call returns `APPROVAL_REQUIRED` plus short-lived token and performs zero
 chart writes. Tokens are process-local, scope-bound, single-use, and rejected
-after expiry, wrong-scope use, or replay. Agent/client remains responsible for
-waiting for actual user approval. Host `actionPolicy` still runs independently;
+after expiry, wrong-scope use, or replay. In that flow the agent/client remains
+responsible for waiting for actual user approval. Host `actionPolicy` still runs independently;
 MCP approval never overrides host denial.
 
 Completed paper same-key/same-payload retries return stored receipt without new

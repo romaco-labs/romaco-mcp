@@ -13,6 +13,7 @@ export class LegacyMarketDataAdapter implements MarketDataPort {
       rawCandles: request.rawCandles ? [...request.rawCandles] : undefined,
     });
     return {
+      ...(request.datasetId ? { datasetId: request.datasetId } : {}),
       source: loaded.source,
       symbol: loaded.symbol,
       timeframe: loaded.timeframe,

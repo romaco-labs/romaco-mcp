@@ -35,4 +35,23 @@ describe('ChartReadyReconciliationAdapter', () => {
     await expect(adapter.handleReady()).resolves.toMatchObject({ status: 'reconciled' });
     expect(log).toHaveBeenCalledWith(expect.stringMatching(/addAlert.*host denied/));
   });
+
+  it('reports incompatible legacy host without throwing from ready handling', async () => {
+    const log = vi.fn();
+    const adapter = new ChartReadyReconciliationAdapter({
+      execute: vi.fn(async () => ({
+        status: 'not-ready' as const,
+        applied: 0,
+        skippedIdentity: 0,
+        failures: [],
+        notReadyReason: 'chart host does not advertise chartStateVersion 2',
+      })),
+    }, log);
+
+    await expect(adapter.handleReady()).resolves.toMatchObject({
+      status: 'not-ready',
+      applied: 0,
+    });
+    expect(log).toHaveBeenCalledWith(expect.stringMatching(/chartStateVersion 2/));
+  });
 });

@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createTestClient } from './_client.js';
+import { createTestClient, TEST_V2_BINDING, v2ChartContext } from './_client.js';
 import { bridge } from '../../src/bridge.js';
 import { chartState } from '../../src/chartState.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 
 const AAPL_DAILY = {
   chartId: createChartId('primary'), symbol: 'AAPL', timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
 };
 
 // The mutating tools call the global `bridge` singleton. Stub it to "succeed"
@@ -16,7 +18,8 @@ beforeEach(() => {
     data: { indicatorId: 'indicator-default' },
   });
   vi.spyOn(bridge, 'chartId', 'get').mockReturnValue('primary');
-  vi.spyOn(bridge, 'getContext').mockResolvedValue({ symbol: 'AAPL', resolution: '1d' });
+  vi.spyOn(bridge, 'binding', 'get').mockReturnValue(TEST_V2_BINDING);
+  vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext());
 });
 
 afterEach(() => {
@@ -74,7 +77,7 @@ describe('mutating tools record into the chartState journal', () => {
       expect(chartState.snapshot().drawings[0].identity).toEqual(AAPL_DAILY);
       expect(bridge.executeAction).toHaveBeenCalledWith(expect.objectContaining({
         action: 'addDrawing',
-        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       }));
     } finally {
       await close();
@@ -106,7 +109,7 @@ describe('mutating tools record into the chartState journal', () => {
       expect(chartState.snapshot().alerts[0].resourceId).toBe('alert-1');
       expect(chartState.snapshot().alerts[0].identity).toEqual(AAPL_DAILY);
       expect(vi.mocked(bridge.executeAction).mock.calls[1][0]).toMatchObject({
-        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d' },
+        expectedIdentity: { chartId: 'primary', symbol: 'AAPL', resolution: '1d', datasetId: 'dataset-aapl' },
       });
     } finally {
       await close();

@@ -82,11 +82,11 @@ function stillInPlay(lastClose: number, neckline: number, invalidation: number):
 }
 
 /** Both alignment rules: within 1.5% of price AND within 1 ATR. */
-function aligned(prices: number[], atr: number): boolean {
+export function aligned(prices: number[], atr: number): boolean {
   const max = Math.max(...prices);
   const min = Math.min(...prices);
   const spread = max - min;
-  return spread <= MW_ALIGN_MAX_PCT * max && spread <= MW_ALIGN_MAX_ATR * atr;
+  return spread <= MW_ALIGN_MAX_PCT * Math.abs(max) && spread <= MW_ALIGN_MAX_ATR * atr;
 }
 
 function evaluateDouble(a: Swing, mid: Swing, b: Swing, atr: number, lastClose: number): PatternHit | null {

@@ -14,12 +14,16 @@ jobs:
   build-test:
     name: build & test
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - run: npm ci
@@ -29,3 +33,22 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Run local evaluations
+        run: |
+          npm run eval:validate
+          node scripts/run-offline-evals.mjs
+
+  # The protect-main ruleset requires a check with this exact name, and the
+  # matrix only reports "build & test (22)" and "build & test (24)". `always()`
+  # matters: GitHub counts a skipped required check as passed.
+  required:
+    name: build & test
+    needs: build-test
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every Node version to pass
+        env:
+          RESULT: ${{ needs.build-test.result }}
+        run: test "$RESULT" = success

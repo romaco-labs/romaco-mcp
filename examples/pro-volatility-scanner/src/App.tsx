@@ -16,6 +16,21 @@ function symbolFromUrl(): string {
   return s ? s.toUpperCase() : 'MSTR';
 }
 
+function parseDatasetIds(value: string | undefined): Readonly<Record<string, string>> {
+  if (!value) return {};
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed as Record<string, unknown>).flatMap(
+      ([symbol, datasetId]) => typeof datasetId === 'string' && datasetId.trim()
+        ? [[symbol.trim().toUpperCase(), datasetId.trim()]]
+        : [],
+    ));
+  } catch {
+    return {};
+  }
+}
+
 export default function App() {
   const [symbol, setSymbol] = useState(symbolFromUrl);
   const [data, setData] = useState<CandleData[] | null>(null);
@@ -25,6 +40,15 @@ export default function App() {
   // True while the agent is injecting drawings — drives the blur + glow
   // "operating room" treatment (see style.css .chart-stage.processing).
   const [processing, setProcessing] = useState(false);
+  const datasetIds = useMemo(
+    () => parseDatasetIds(import.meta.env.VITE_ROMACO_DATASET_IDS as string | undefined),
+    [],
+  );
+  const datasetId = datasetIds[symbol];
+  const bridgeToken = import.meta.env.VITE_ROMACO_MCP_BRIDGE_TOKEN as string | undefined;
+  const chartIdentity = useMemo(() => datasetId ? ({
+    chartId: 'primary', symbol, resolution: '1d', datasetId,
+  }) : undefined, [datasetId, symbol]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +113,7 @@ export default function App() {
 
         <div className={`chart-stage${processing ? ' processing' : ''}`} style={{ flex: 1, minWidth: 0 }}>
           <div className="chart-blur-layer">
-            {data && <TradingTerminal ref={terminalRef} data={data} symbol={symbol} />}
+            {data && <TradingTerminal ref={terminalRef} data={data} symbol={symbol} identity={chartIdentity} />}
             {!data && !loadError && <div style={centerNote}>loading {symbol} daily candles…</div>}
             {loadError && <div style={{ ...centerNote, color: '#f87171' }}>{loadError}</div>}
           </div>
@@ -98,12 +122,14 @@ export default function App() {
             <span className="dot" />PATTERN ENGINE v2 — INJECTING LAYERS
           </div>
           <div className="chart-scanline" aria-hidden />
-          <McpBridge
+          {chartIdentity && bridgeToken && <McpBridge
+            chartId={chartIdentity.chartId}
             chartRef={terminalRef}
+            security={{ mode: 'paired', token: bridgeToken }}
             onConnect={onConnect}
             onDisconnect={onDisconnect}
             onProcessingChange={onProcessingChange}
-          />
+          />}
         </div>
       </div>
 

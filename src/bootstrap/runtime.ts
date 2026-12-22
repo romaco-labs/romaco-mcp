@@ -24,6 +24,12 @@ import { InMemoryPaperPositionIdempotencyStore } from '../adapters/outbound/pers
 import { ReconcileChartStateUseCase } from '../application/use-cases/reconcileChartState.js';
 import { ClearAlertsUseCase } from '../application/use-cases/clearAlerts.js';
 import { SerializedActiveSessionActivation } from '../application/use-cases/serializedActiveSessionActivation.js';
+import { DrawPatternUseCase } from '../application/use-cases/drawPattern.js';
+import { ChartViewUseCase } from '../application/use-cases/chartView.js';
+import { GetVisibleCandlesUseCase } from '../application/use-cases/getVisibleCandles.js';
+import { ListDrawingTemplatesUseCase } from '../application/use-cases/listDrawingTemplates.js';
+import { AnalyzeMarketUseCase } from '../application/use-cases/analyzeMarket.js';
+import { FindLevelsUseCase } from '../application/use-cases/findLevels.js';
 
 export interface ApplicationRuntime {
   datasets: InMemoryDatasetRepository;
@@ -34,6 +40,12 @@ export interface ApplicationRuntime {
   presetNames: readonly string[];
   resolveThesis: ResolveThesisArtifactUseCase;
   annotateThesis: AnnotateThesisUseCase;
+  drawPattern: DrawPatternUseCase;
+  chartView: ChartViewUseCase;
+  getVisibleCandles: GetVisibleCandlesUseCase;
+  listDrawingTemplates: ListDrawingTemplatesUseCase;
+  analyzeMarket: AnalyzeMarketUseCase;
+  findLevels: FindLevelsUseCase;
   addDrawing: AddDrawingUseCase;
   approvals: ApprovalPort;
   journal: ChartDesiredStatePort;
@@ -63,10 +75,11 @@ export function createProductionRuntime(): ApplicationRuntime {
   );
   const journal = new LegacyChartJournal();
   const drawingTemplates = new LegacyDrawingTemplateCatalog();
+  const activeDatasetSource = new LegacySessionDatasetSource();
   const resolveThesis = new ResolveThesisArtifactUseCase(
     datasets,
     analyses,
-    new LegacySessionDatasetSource(),
+    activeDatasetSource,
     activeSessionActivation,
   );
   const approvals = new InMemoryApprovalStore();
@@ -98,5 +111,11 @@ export function createProductionRuntime(): ApplicationRuntime {
       chart,
       journal,
     ),
+    drawPattern: new DrawPatternUseCase(activeDatasetSource, chart, journal),
+    chartView: new ChartViewUseCase(chart),
+    getVisibleCandles: new GetVisibleCandlesUseCase(chart),
+    listDrawingTemplates: new ListDrawingTemplatesUseCase(drawingTemplates),
+    analyzeMarket: new AnalyzeMarketUseCase(resolveThesis, datasets),
+    findLevels: new FindLevelsUseCase(resolveThesis, datasets),
   };
 }

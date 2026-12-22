@@ -69,9 +69,11 @@ export interface ContractToolOutcome<Data extends Record<string, unknown>> {
   content?: CallToolResult['content'];
 }
 
+export type ContractObjectSchema = z.ZodObject<z.ZodRawShape, z.core.$ZodObjectConfig>;
+
 export interface ContractToolSpec<
-  InputSchema extends z.AnyZodObject,
-  DataSchema extends z.AnyZodObject,
+  InputSchema extends ContractObjectSchema,
+  DataSchema extends ContractObjectSchema,
 > {
   name: string;
   title: string;
@@ -90,7 +92,7 @@ export interface RegisterContractToolOptions {
 export const recoverySchema = z.object({
   action: z.enum(RECOVERY_ACTIONS),
   instruction: z.string().min(1),
-  parameters: z.record(z.unknown()).optional(),
+  parameters: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
 export const toolErrorSchema = z.object({
@@ -98,7 +100,7 @@ export const toolErrorSchema = z.object({
   message: z.string().min(1),
   retryable: z.boolean(),
   recovery: recoverySchema.optional(),
-  details: z.record(z.unknown()).optional(),
+  details: z.record(z.string(), z.unknown()).optional(),
 }).strict();
 
 export const toolWarningSchema = z.object({
@@ -114,7 +116,7 @@ export const toolContextRefsSchema = z.object({
   analysisId: z.string().min(1).optional(),
 }).strict();
 
-export function createToolOutputSchema<DataSchema extends z.AnyZodObject>(dataSchema: DataSchema) {
+export function createToolOutputSchema<DataSchema extends ContractObjectSchema>(dataSchema: DataSchema) {
   return z.object({
     status: z.enum(TOOL_RESULT_STATUSES),
     data: dataSchema.strict().nullable(),
@@ -217,8 +219,8 @@ function telemetrySummary(result: CallToolResult): ToolTelemetrySummary {
  * Domain/application handlers return data; this adapter owns MCP presentation.
  */
 export function registerContractTool<
-  InputSchema extends z.AnyZodObject,
-  DataSchema extends z.AnyZodObject,
+  InputSchema extends ContractObjectSchema,
+  DataSchema extends ContractObjectSchema,
 >(
   server: McpServer,
   spec: ContractToolSpec<InputSchema, DataSchema>,
@@ -266,7 +268,9 @@ export function registerContractTool<
               });
             }
 
-            const outcome = await handler(input, {
+            // The SDK parses with inputSchema. Strict mode rejects unknown keys
+            // without changing the declared fields of InputSchema.
+            const outcome = await handler(input as z.output<InputSchema>, {
               ...trace,
               signal: extra.signal,
               ...(extra.sessionId ? { sessionId: extra.sessionId } : {}),

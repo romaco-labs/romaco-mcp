@@ -63,6 +63,17 @@ interface QuoteLike {
   adjclose?: number | null;
 }
 
+/**
+ * yahoo-finance2 puts the HTTP status in `code`, except when Yahoo answers with
+ * a JSON error: then only the description survives, so its text has to decide.
+ */
+function isRateLimit(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code === 'number') return code === 429;
+  const msg = err instanceof Error ? err.message : String(err);
+  return /(?<!\d)429(?!\d)|too many requests|\brate(\b|_?limit)/i.test(msg);
+}
+
 class YFinanceSource implements DataSource {
   readonly name = 'yfinance' as const;
 
@@ -80,8 +91,7 @@ class YFinanceSource implements DataSource {
       });
       quotes = (result as { quotes: QuoteLike[] }).quotes;
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.includes('429') || /rate/i.test(msg)) {
+      if (isRateLimit(err)) {
         throw new Error(
           `Yahoo Finance rate-limited the request. Wait 30–60s and retry, or pass source:"raw" with your own candles.`,
         );

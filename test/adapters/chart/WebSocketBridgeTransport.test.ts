@@ -60,6 +60,17 @@ describe('WebSocketBridgeTransport paired v2', () => {
     return { bridge, port };
   }
 
+  async function startLegacy(): Promise<{ bridge: WebSocketBridgeTransport; port: number }> {
+    const port = portSeed++;
+    const bridge = new WebSocketBridgeTransport({
+      ...resolveBridgeConfig({ ROMACO_MCP_BRIDGE_AUTH: 'legacy' }, []),
+      port,
+    });
+    bridges.push(bridge);
+    await bridge.start();
+    return { bridge, port };
+  }
+
   async function connect(port: number, origin?: string): Promise<WebSocket> {
     const ws = new WebSocket(`ws://127.0.0.1:${port}`, origin ? { headers: { origin } } : undefined);
     sockets.push(ws);
@@ -99,7 +110,15 @@ describe('WebSocketBridgeTransport paired v2', () => {
   async function pair(ws: WebSocket, chartId = 'chart-v2'): Promise<void> {
     await authenticate(ws);
     const pingPromise = nextJson(ws);
-    ws.send(JSON.stringify({ type: 'ready', protocolVersion: 2, chartId }));
+    ws.send(JSON.stringify({
+      type: 'ready',
+      protocolVersion: 2,
+      chartId,
+      symbol: 'AAPL',
+      resolution: '1h',
+      datasetId: 'dataset-a',
+      capabilities: { chartStateVersion: 2 },
+    }));
     expect(await pingPromise).toEqual({ type: 'ping' });
   }
 
@@ -109,6 +128,44 @@ describe('WebSocketBridgeTransport paired v2', () => {
     await pair(ws);
     expect(bridge.isConnected).toBe(true);
     expect(bridge.chartId).toBe('chart-v2');
+    expect(bridge.binding).toEqual({
+      chartId: 'chart-v2',
+      symbol: 'AAPL',
+      resolution: '1h',
+      datasetId: 'dataset-a',
+      capabilities: { chartStateVersion: 2 },
+    });
+  });
+
+  it('rejects authenticated old hosts without full identity and state v2 capability', async () => {
+    const { bridge, port } = await start();
+    const ws = await connect(port);
+    await authenticate(ws);
+    const closePromise = closed(ws);
+    ws.send(JSON.stringify({ type: 'ready', protocolVersion: 2, chartId: 'old-host' }));
+
+    expect(await closePromise).toBe(4406);
+    expect(bridge.isConnected).toBe(false);
+    expect(bridge.binding).toBeNull();
+  });
+
+  it('never trusts state v2 fields claimed by an unauthenticated legacy client', async () => {
+    const { bridge, port } = await startLegacy();
+    const ws = await connect(port);
+    const pingPromise = nextJson(ws);
+    ws.send(JSON.stringify({
+      type: 'ready',
+      protocolVersion: 2,
+      chartId: 'legacy-chart',
+      symbol: 'AAPL',
+      resolution: '1h',
+      datasetId: 'forged-dataset',
+      capabilities: { chartStateVersion: 2 },
+    }));
+
+    expect(await pingPromise).toEqual({ type: 'ping' });
+    expect(bridge.chartId).toBe('legacy-chart');
+    expect(bridge.binding).toBeNull();
   });
 
   it('rejects an incorrect client proof with 4401', async () => {
@@ -204,10 +261,21 @@ describe('WebSocketBridgeTransport paired v2', () => {
     await pair(ws, 'chart-a');
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    ws.send(JSON.stringify({ type: 'ready', protocolVersion: 2, chartId: 'chart-b' }));
+    ws.send(JSON.stringify({
+      type: 'ready',
+      protocolVersion: 2,
+      chartId: 'chart-b',
+      symbol: 'MSFT',
+      resolution: '4h',
+      datasetId: 'dataset-b',
+      capabilities: { chartStateVersion: 2 },
+    }));
     await new Promise((resolve) => setTimeout(resolve, 10));
 
     expect(bridge.chartId).toBe('chart-b');
+    expect(bridge.binding).toMatchObject({
+      chartId: 'chart-b', symbol: 'MSFT', resolution: '4h', datasetId: 'dataset-b',
+    });
     expect(announced).toEqual(['chart-a', 'chart-b']);
     expect(ws.readyState).toBe(WebSocket.OPEN);
   });

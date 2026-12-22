@@ -29,6 +29,13 @@ export class InMemoryPaperPositionIdempotencyStore implements PaperPositionIdemp
     return true;
   }
 
+  release(idempotencyKey: string, fingerprint: string): void {
+    const record = this.records.get(idempotencyKey);
+    if (record?.state === 'pending' && record.fingerprint === fingerprint) {
+      this.records.delete(idempotencyKey);
+    }
+  }
+
   complete(idempotencyKey: string, fingerprint: string, receipt: PaperPositionReceipt): void {
     const record = this.records.get(idempotencyKey);
     if (!record || record.state !== 'pending' || record.fingerprint !== fingerprint) {

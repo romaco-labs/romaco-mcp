@@ -2,12 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { AddDrawingUseCase } from '../../src/application/use-cases/addDrawing.js';
 import type { ChartPort } from '../../src/application/ports/chart.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 
 function chart(): ChartPort {
   return {
     isConnected: () => true,
     getIdentity: vi.fn(async () => ({
       chartId: createChartId('chart_aapl'), symbol: 'AAPL', timeframe: '1d',
+      datasetId: createDatasetId('dataset-aapl'),
     })),
     getContext: vi.fn(),
     execute: vi.fn(async () => ({ success: true, resourceIds: ['drawing_fib_1'] })),
@@ -140,7 +142,7 @@ describe('AddDrawingUseCase', () => {
 
     expect(result).toMatchObject({
       drawingId: 'drawing_fib_1',
-      chartIdentity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d' },
+      chartIdentity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d', datasetId: 'dataset-aapl' },
       drawing: { drawingType: 'fibRetracement', points, groupId: 'romaco-mcp/manual' },
     });
     expect(live.execute).toHaveBeenCalledOnce();
@@ -148,11 +150,11 @@ describe('AddDrawingUseCase', () => {
       expect.objectContaining({
         action: 'addDrawing', drawingType: 'fibRetracement', points, groupId: 'romaco-mcp/manual',
       }),
-      { expectedIdentity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d' } },
+      { expectedIdentity: { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d', datasetId: 'dataset-aapl' } },
     );
     expect(recordDrawing).toHaveBeenCalledWith(
       expect.objectContaining({ drawingType: 'fibRetracement' }),
-      { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d' },
+      { chartId: 'chart_aapl', symbol: 'AAPL', timeframe: '1d', datasetId: 'dataset-aapl' },
       'drawing_fib_1',
     );
   });

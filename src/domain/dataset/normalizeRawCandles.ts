@@ -2,9 +2,9 @@ import type { Candle } from '../../compression/types.js';
 
 const MILLISECOND_TIMESTAMP_THRESHOLD = 100_000_000_000;
 
-type TimestampUnit = 'seconds' | 'milliseconds';
+export type TimestampUnit = 'seconds' | 'milliseconds';
 
-function timestampUnit(timestamp: number): TimestampUnit {
+export function timestampUnit(timestamp: number): TimestampUnit {
   return timestamp >= MILLISECOND_TIMESTAMP_THRESHOLD ? 'milliseconds' : 'seconds';
 }
 

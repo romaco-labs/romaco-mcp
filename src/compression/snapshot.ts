@@ -9,7 +9,7 @@ import type { Candle, PatternHit } from './types.js';
 // ──────────────────────────────────────────────────────────────────────────
 
 interface ChartContextLike {
-  identity?: { chartId?: string; symbol?: string; timeframe?: string };
+  identity?: { chartId?: string; symbol?: string; timeframe?: string; datasetId?: string };
   raw?: unknown;
   chartId?: string;
   symbol?: string;
@@ -33,11 +33,18 @@ interface ChartContextLike {
   timezone?: string;
   alerts?: unknown[];
   paperTrading?: unknown;
-  capabilities?: Record<string, boolean>;
+  capabilities?: Record<string, unknown>;
 }
 
 export interface CompressedChartContext {
-  identity: { chartId: string | null; symbol: string | null; timeframe: string | null };
+  identity: {
+    chartId: string | null;
+    symbol: string | null;
+    timeframe: string | null;
+    datasetId: string | null;
+  };
+  chartStateVersion: number | null;
+  writeReady: boolean;
   lastPrice: number | null;
   totalCandles: number;
   visibleRange: { startIndex: number; endIndex: number; startTimestamp: number | null; endTimestamp: number | null };
@@ -91,12 +98,21 @@ export function compressChartContext(ctx: unknown): CompressedChartContext {
         .filter(Boolean),
     });
   }
-  return {
-    identity: {
+  const identity = {
       chartId: wrapper.identity?.chartId ?? wrapper.chartId ?? null,
       symbol: wrapper.identity?.symbol ?? c.symbol ?? null,
       timeframe: wrapper.identity?.timeframe ?? c.resolution ?? null,
-    },
+      datasetId: wrapper.identity?.datasetId ?? null,
+  };
+  // Only adapter-sanitized capabilities are trusted. `raw` remains diagnostic
+  // host payload and may contain unauthenticated legacy claims.
+  const chartStateVersion = typeof wrapper.capabilities?.chartStateVersion === 'number'
+    ? wrapper.capabilities.chartStateVersion
+    : null;
+  return {
+    identity,
+    chartStateVersion,
+    writeReady: chartStateVersion === 2 && Object.values(identity).every(Boolean),
     lastPrice: typeof c.currentPrice === 'number' ? c.currentPrice : null,
     totalCandles: c.totalCandles ?? 0,
     visibleRange: {

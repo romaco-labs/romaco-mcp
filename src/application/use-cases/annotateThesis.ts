@@ -1,6 +1,10 @@
 import type { MarketSummary, PatternHit } from '../../compression/types.js';
 import type { AnalysisRecord } from '../../domain/analysis/model.js';
-import type { ChartCommand, ChartIdentity } from '../../domain/chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartCommand,
+  type ChartIdentity,
+} from '../../domain/chart/model.js';
 import type { DatasetRecord } from '../../domain/dataset/model.js';
 import type { ChartPort } from '../ports/chart.js';
 import type { ChartJournalPort } from '../ports/chartJournal.js';
@@ -56,16 +60,37 @@ export class AnnotateThesisUseCase {
     private readonly journal: ChartJournalPort,
   ) {}
 
-  async execute(analysisId?: string): Promise<AnnotateThesisResult> {
+  /** The live chart this thesis would be drawn on, so that approval can name it and be bound to it. */
+  async resolveTarget(datasetId: AnalysisRecord['datasetId'], expectedChartId?: string) {
+    const identity = requireChartIdentityV2(await this.chart.getIdentity(), 'Annotation chart identity');
+    const dataset = await this.datasets.get(datasetId);
+    if (!dataset) throw new Error(`Dataset ${datasetId} not found.`);
+    if (
+      identity.symbol !== dataset.symbol
+      || identity.timeframe !== dataset.timeframe
+      || identity.datasetId !== dataset.datasetId
+      || (expectedChartId !== undefined && identity.chartId !== expectedChartId)
+    ) {
+      throw new Error('Chart identity does not match the selected chart and analysis dataset.');
+    }
+    return identity;
+  }
+
+  async execute(analysisId?: string, expectedChartId?: string): Promise<AnnotateThesisResult> {
     const artifact = await this.resolver.resolve(analysisId);
     const dataset = await this.datasets.get(artifact.datasetId);
     if (!dataset) throw new Error(`Dataset ${artifact.datasetId} not found.`);
 
     const context = await this.chart.getContext({ includeCandles: true });
-    const identity = context.identity;
-    if (identity.symbol !== dataset.symbol || identity.timeframe !== dataset.timeframe) {
+    const identity = requireChartIdentityV2(context.identity, 'Annotation chart identity');
+    if (
+      identity.symbol !== dataset.symbol
+      || identity.timeframe !== dataset.timeframe
+      || identity.datasetId !== dataset.datasetId
+      || (expectedChartId !== undefined && identity.chartId !== expectedChartId)
+    ) {
       throw new Error(
-        `Chart shows ${identity.symbol ?? 'unknown'} ${identity.timeframe ?? 'unknown'} but analysis is for ${dataset.symbol} ${dataset.timeframe}.`,
+        `Chart identity does not match analysis dataset ${dataset.datasetId}.`,
       );
     }
     const candles = context.visibleCandles ?? [];

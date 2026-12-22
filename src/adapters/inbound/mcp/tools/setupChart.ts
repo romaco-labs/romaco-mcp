@@ -4,7 +4,11 @@ import { ApplicationError } from '../../../../application/errors.js';
 import type { ResolveThesisArtifactUseCase } from '../../../../application/use-cases/resolveThesisArtifact.js';
 import type { SetupChartUseCase } from '../../../../application/use-cases/setupChart.js';
 import { trimPatternHits } from '../../../../compression/snapshot.js';
-import type { MarketDataSource, Timeframe } from '../../../../domain/dataset/model.js';
+import {
+  createDatasetId,
+  type MarketDataSource,
+  type Timeframe,
+} from '../../../../domain/dataset/model.js';
 import { registerCatalogContractTool } from '../catalogContractTool.js';
 import type { RegisterContractToolOptions, ToolWarning } from '../contracts.js';
 import { describeDataset, setupChartDataSchema, TIMEFRAMES } from '../outputSchemas.js';
@@ -22,9 +26,13 @@ export function registerSetupChart(
     {
       description:
         'Prepare an identified OHLCV analysis dataset and run deterministic market analysis. ' +
-        'When a browser chart is connected, preset indicators are applied only if live symbol and timeframe exactly match. ' +
+        'Pass datasetId already bound by the chart host to enable live preset writes. ' +
+        'When a browser chart is connected, preset indicators are applied only if full identity exactly matches. ' +
         `Available presets: ${presetNames.join(', ')}.`,
       inputSchema: z.object({
+        datasetId: z.string().trim().min(1).max(256).optional().describe(
+          'Exact dataset identity shared with the connected chart. Omit for headless-only setup.',
+        ),
         symbol: z.string().min(1),
         preset: z.string().refine((value) => presetNames.includes(value), {
           message: `Preset must be one of: ${presetNames.join(', ')}`,
@@ -43,9 +51,10 @@ export function registerSetupChart(
       }),
       dataSchema: setupChartDataSchema,
     },
-    async ({ symbol, preset, timeframe, source, lookback, rawCandles }) => {
+    async ({ datasetId, symbol, preset, timeframe, source, lookback, rawCandles }) => {
       try {
         const result = await useCase.execute({
+          ...(datasetId ? { datasetId: createDatasetId(datasetId) } : {}),
           symbol,
           presetName: preset,
           timeframe: timeframe as Timeframe | undefined,

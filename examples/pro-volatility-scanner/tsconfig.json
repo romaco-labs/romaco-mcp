@@ -14,15 +14,6 @@
     "moduleDetection": "force",
     "noEmit": true,
 
-    "paths": {
-      "romaco-charts": ["../../dist/index.d.ts"],
-      "romaco-charts/react": ["../../dist/react.d.ts"],
-      "romaco-charts/ui": ["../../dist/ui.d.ts"],
-      "romaco-charts/indicators": ["../../dist/indicators.d.ts"],
-      "romaco-charts/drawings": ["../../dist/drawings.d.ts"],
-      "romaco-charts/datafeed": ["../../dist/datafeed.d.ts"]
-    },
-
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

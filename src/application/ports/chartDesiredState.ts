@@ -1,6 +1,7 @@
 import type {
   ChartCommand,
   ChartIdentity,
+  ChartIdentityV2,
   ReplaceDrawingGroupCommand,
 } from '../../domain/chart/model.js';
 import type { ChartDrawingJournalPort } from './chartDrawingJournal.js';
@@ -17,7 +18,7 @@ export interface DesiredChartEntry<Command> {
   /** CAS version for in-place slot updates such as atomic group replacement. */
   entryVersion: number;
   command: Command;
-  identity: ChartIdentity;
+  identity: ChartIdentityV2;
   resourceIds: readonly string[];
 }
 
@@ -31,8 +32,9 @@ export interface ChartDesiredStateSnapshot {
 /**
  * Desired chart state owned by application workflows.
  *
- * Entries without complete chartId + symbol + timeframe attribution must never
- * cross this port. Reconciliation can therefore fail closed by exact identity.
+ * Entries require complete chartId + symbol + timeframe + datasetId attribution.
+ * Reconciliation treats legacy/incomplete entries as non-replayable and matches
+ * all four fields before any host write.
  */
 export interface ChartDesiredStatePort extends ChartJournalPort, ChartDrawingJournalPort {
   recordAlert(

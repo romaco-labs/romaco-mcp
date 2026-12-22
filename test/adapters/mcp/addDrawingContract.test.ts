@@ -5,12 +5,14 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { AddDrawingUseCase } from '../../../src/application/use-cases/addDrawing.js';
 import type { ChartPort } from '../../../src/application/ports/chart.js';
 import { createChartId } from '../../../src/domain/chart/model.js';
+import { createDatasetId } from '../../../src/domain/dataset/model.js';
 import { registerAddDrawing } from '../../../src/adapters/inbound/mcp/tools/addDrawing.js';
 
 const identity = {
   chartId: createChartId('chart_aapl'),
   symbol: 'AAPL',
   timeframe: '1d' as const,
+  datasetId: createDatasetId('dataset-aapl'),
 };
 
 describe('romaco_add_drawing structured contract', () => {

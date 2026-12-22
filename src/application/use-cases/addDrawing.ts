@@ -2,8 +2,11 @@ import { ApplicationError } from '../errors.js';
 import type { ChartPort } from '../ports/chart.js';
 import type { ChartDrawingJournalPort } from '../ports/chartDrawingJournal.js';
 import type { DrawingTemplateCatalogPort } from '../ports/drawingTemplateCatalog.js';
-import type { ChartCommand, ChartIdentity } from '../../domain/chart/model.js';
-import { withIdentityHint } from '../../domain/chart/model.js';
+import {
+  requireChartIdentityV2,
+  type ChartCommand,
+  type ChartIdentityV2,
+} from '../../domain/chart/model.js';
 
 type AddDrawingCommand = Extract<ChartCommand, { action: 'addDrawing' }>;
 const AGENT_GROUP_PREFIX = 'romaco-mcp/';
@@ -16,7 +19,7 @@ export interface AddDrawingInput extends Omit<AddDrawingCommand, 'action' | 'dra
 export interface AddDrawingResult {
   drawing: AddDrawingCommand;
   drawingId?: string;
-  chartIdentity: ChartIdentity;
+  chartIdentity: ChartIdentityV2;
 }
 
 function validatePoints(
@@ -103,11 +106,14 @@ export class AddDrawingUseCase {
       );
     }
 
-    const identity = await this.chart.getIdentity();
-    if (!identity.symbol || !identity.timeframe) {
-      throw new ApplicationError('CHART_NOT_READY', withIdentityHint('Live chart identity requires chartId, symbol, and timeframe.', identity), {
+    let identity: ChartIdentityV2;
+    try {
+      identity = requireChartIdentityV2(await this.chart.getIdentity(), 'Live chart identity');
+    } catch (cause) {
+      throw new ApplicationError('CHART_NOT_READY', 'Live chart identity requires chartId, symbol, timeframe, and datasetId.', {
         retryable: true,
-        recovery: { action: 'connect_chart', instruction: 'Load a symbol and timeframe in McpBridge, then retry.' },
+        recovery: { action: 'connect_chart', instruction: 'Bind a complete State V2 identity in McpBridge, then retry.' },
+        cause,
       });
     }
     const drawing: AddDrawingCommand = {

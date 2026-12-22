@@ -7,15 +7,23 @@ import type {
 import { ReconcileChartStateUseCase } from '../../src/application/use-cases/reconcileChartState.js';
 import type { ChartIdentity, ReplaceDrawingGroupCommand } from '../../src/domain/chart/model.js';
 import { createChartId } from '../../src/domain/chart/model.js';
+import { createDatasetId } from '../../src/domain/dataset/model.js';
 import { LegacyChartJournal } from '../../src/bootstrap/LegacyChartJournal.js';
 import { ChartStateJournal } from '../../src/chartState.js';
 
 const AAPL: ChartIdentity = {
-  chartId: createChartId('chart-a'), symbol: 'AAPL', timeframe: '1d',
+  chartId: createChartId('chart-a'),
+  symbol: 'AAPL',
+  timeframe: '1d',
+  datasetId: createDatasetId('dataset-aapl-v1'),
 };
 const TSLA: ChartIdentity = {
-  chartId: createChartId('chart-b'), symbol: 'TSLA', timeframe: '1d',
+  chartId: createChartId('chart-b'),
+  symbol: 'TSLA',
+  timeframe: '1d',
+  datasetId: createDatasetId('dataset-tsla-v1'),
 };
+const V2_CAPABILITIES = { chartStateVersion: 2 as const };
 const RSI = { action: 'addIndicator', indicatorType: 'RSI', params: [14] } as const;
 const ALERT = { action: 'addAlert', price: 150, options: { direction: 'above' as const } } as const;
 const DRAWING = {
@@ -71,6 +79,7 @@ function chart(identity: ChartIdentity): ChartPort {
     getIdentity: vi.fn(async () => identity),
     getContext: vi.fn(async () => ({
       identity,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [],
       drawings: [],
@@ -108,6 +117,44 @@ describe('ReconcileChartStateUseCase', () => {
     expect(state.bindReplayedResources).not.toHaveBeenCalled();
   });
 
+  it('rejects replay when only datasetId differs', async () => {
+    const state = desiredState({
+      ...emptySnapshot(),
+      indicators: [{ command: RSI, identity: AAPL, resourceIds: ['rsi-1'] }],
+    });
+    const live = chart({
+      ...AAPL,
+      datasetId: createDatasetId('dataset-aapl-v2'),
+    });
+
+    const result = await new ReconcileChartStateUseCase(live, state).execute();
+
+    expect(result).toMatchObject({ status: 'reconciled', applied: 0, skippedIdentity: 1 });
+    expect(live.execute).not.toHaveBeenCalled();
+    expect(state.bindReplayedResources).not.toHaveBeenCalled();
+  });
+
+  it('fails closed from fresh context when host lacks state v2 capability', async () => {
+    const state = desiredState({
+      ...emptySnapshot(),
+      indicators: [{ command: RSI, identity: AAPL, resourceIds: ['rsi-1'] }],
+    });
+    const live = chart(AAPL);
+    vi.mocked(live.getContext).mockResolvedValue({
+      identity: AAPL,
+      totalCandles: 300,
+      indicators: [], drawings: [], alerts: [],
+    });
+
+    await expect(new ReconcileChartStateUseCase(live, state).execute()).resolves.toMatchObject({
+      status: 'not-ready',
+      applied: 0,
+      notReadyReason: expect.stringMatching(/chartStateVersion 2/),
+    });
+    expect(live.getContext).toHaveBeenCalledOnce();
+    expect(live.execute).not.toHaveBeenCalled();
+  });
+
   it('treats incomplete live identity as not ready before any replay or debt cleanup', async () => {
     const state = desiredState({
       ...emptySnapshot(),
@@ -116,6 +163,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockResolvedValue({
       identity: { chartId: createChartId('chart-a') },
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [], drawings: [], alerts: [],
     });
@@ -163,6 +211,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockResolvedValue({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [{ id: 'rsi-1', type: 'RSI', params: [14] }],
       drawings: [],
@@ -186,6 +235,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockResolvedValue({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [{ id: 'stale-rsi', type: 'RSI', params: [14] }],
       drawings: [],
@@ -209,6 +259,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockResolvedValue({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [{ id: 'user-rsi', type: 'RSI', params: [14] }],
       drawings: [],
@@ -238,6 +289,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockResolvedValue({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [{ id: 'user-rsi', type: 'RSI', params: [14] }],
       drawings: [],
@@ -297,8 +349,8 @@ describe('ReconcileChartStateUseCase', () => {
       .mockReturnValueOnce(emptySnapshot());
     const live = chart(AAPL);
     vi.mocked(live.getContext)
-      .mockResolvedValueOnce({ identity: AAPL, totalCandles: 0 })
-      .mockResolvedValueOnce({ identity: AAPL, totalCandles: 300 });
+      .mockResolvedValueOnce({ identity: AAPL, capabilities: V2_CAPABILITIES, totalCandles: 0 })
+      .mockResolvedValueOnce({ identity: AAPL, capabilities: V2_CAPABILITIES, totalCandles: 300 });
 
     await new ReconcileChartStateUseCase(live, state, async () => undefined)
       .execute({ attempts: 2, delayMs: 0 });
@@ -400,6 +452,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockImplementation(async () => ({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [...hostIndicators].map(([id, indicator]) => ({ id, ...indicator })),
       drawings: [],
@@ -551,6 +604,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockImplementation(async () => ({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [...hostIndicators].map((id) => ({ id, type: 'RSI', params: [14] })),
       drawings: [],
@@ -634,6 +688,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockImplementation(async () => ({
       identity,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [...hostIndicators].map((id) => ({ id, type: 'EMA', params: [20] })),
       drawings: [],
@@ -690,6 +745,7 @@ describe('ReconcileChartStateUseCase', () => {
     const live = chart(AAPL);
     vi.mocked(live.getContext).mockImplementation(async () => ({
       identity: AAPL,
+      capabilities: V2_CAPABILITIES,
       totalCandles: 300,
       indicators: [...hostIndicators].map((id) => ({ id, type: 'RSI', params: [14] })),
       drawings: [],
@@ -729,8 +785,13 @@ describe('ReconcileChartStateUseCase', () => {
     });
     const live = chart(AAPL);
     vi.mocked(live.getContext)
-      .mockResolvedValueOnce({ identity: AAPL, totalCandles: 0 })
-      .mockResolvedValue({ identity: AAPL, totalCandles: 300, indicators: [], drawings: [], alerts: [] });
+      .mockResolvedValueOnce({ identity: AAPL, capabilities: V2_CAPABILITIES, totalCandles: 0 })
+      .mockResolvedValue({
+        identity: AAPL,
+        capabilities: V2_CAPABILITIES,
+        totalCandles: 300,
+        indicators: [], drawings: [], alerts: [],
+      });
     let releaseDelay: (() => void) | undefined;
     const delay = vi.fn(() => new Promise<void>((resolve) => { releaseDelay = resolve; }));
     const useCase = new ReconcileChartStateUseCase(live, state, delay);
