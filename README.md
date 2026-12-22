@@ -260,7 +260,8 @@ need the user's approval.
   The approval token never leaves the server, so the model has nothing to approve
   with. Declining, closing the prompt, or not answering within two minutes changes
   nothing. The server trusts the client to put the question to a person: a client
-  configured to accept prompts automatically removes this protection.
+  configured to accept prompts automatically removes this protection. Cancelling
+  the call after accepting is best effort: the write may already be under way.
 - **Other clients:** two-step confirmation. First call returns a scoped token
   and performs zero chart writes. Agent/client must send the token only after
   explicit user approval. Here the token proves completion of protocol; by

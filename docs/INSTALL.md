@@ -124,7 +124,8 @@ Missing/mismatched identity or capability blocks writes; headless tools keep wor
 
 Four high-impact tools require approval:
 
-- `romaco_annotate`: approval scope is exact `analysisId`.
+- `romaco_annotate`: approval scope is exact `analysisId` plus the live chart.
+  A chart that does not match the analysis is refused before approval.
 - `romaco_clear_drawings`: first call previews exact chart identity and current
   `romaco-mcp/*` groups. Retry with returned `planId` and `approvalToken`. Tool
   never sends global `clearDrawings`, so user-owned drawings remain untouched.

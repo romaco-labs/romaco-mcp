@@ -103,7 +103,6 @@ export function registerOpenPaperPosition(
               parameters: {
                 approvalToken: challenge.token,
                 expiresAt: challenge.expiresAt,
-                idempotencyKey,
                 chartId: prepared.identity.chartId,
                 symbol: prepared.identity.symbol!,
                 timeframe: prepared.identity.timeframe!,
@@ -113,6 +112,8 @@ export function registerOpenPaperPosition(
                 quantity,
                 ...(stopLoss === undefined ? {} : { stopLoss }),
                 ...(takeProfit === undefined ? {} : { takeProfit }),
+                // Free text from the caller: last, so that it cannot push the real values out of sight.
+                idempotencyKey,
               },
             },
           });

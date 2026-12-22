@@ -88,6 +88,8 @@ describe('approval by the person when the client can ask them', () => {
       expect(lines.filter((line) => line.startsWith('- side'))).toEqual(['- side: "short"']);
       expect(lines.filter((line) => line.startsWith('- quantity'))).toEqual(['- quantity: 5000']);
       expect(prompts[0]).not.toMatch(/[\u200b\u2028\u202e]/);
+      // The model writes the key, so it goes after every real value.
+      expect(lines.at(-1)).toMatch(/^- idempotencyKey: /);
     } finally {
       await close();
     }
@@ -127,12 +129,12 @@ describe('approval by the person when the client can ask them', () => {
       expect([datasetId, analysisId]).toEqual([expect.any(String), expect.any(String)]);
       return { datasetId, analysisId } as { datasetId: string; analysisId: string };
     };
-    const showing = (chartId: string, datasetId: string) => {
-      const binding = { ...TEST_V2_BINDING, chartId, datasetId };
+    const showing = (chartId: string, datasetId: string, change = {}) => {
+      const binding = { ...TEST_V2_BINDING, chartId, datasetId, ...change };
       vi.spyOn(bridge, 'chartId', 'get').mockReturnValue(chartId);
       vi.spyOn(bridge, 'binding', 'get').mockReturnValue(binding as typeof TEST_V2_BINDING);
       vi.spyOn(bridge, 'getContext').mockResolvedValue(v2ChartContext({
-        symbol: 'AAPL', resolution: '1d',
+        symbol: binding.symbol, resolution: binding.resolution,
         visibleCandles: [0, 1].map((i) => ({ timestamp: 1_700_000_000_000 + i * DAY, open: 100, high: 110, low: 90, close: 105, volume: 1 })),
       }, binding as typeof TEST_V2_BINDING));
     };
@@ -172,11 +174,15 @@ describe('approval by the person when the client can ask them', () => {
       }
     });
 
-    it('does not bother the person when the chart cannot take the thesis', async () => {
+    it.each([
+      ['dataset', { datasetId: 'another-dataset' }],
+      ['symbol', { symbol: 'TSLA' }],
+      ['timeframe', { resolution: '1h' }],
+    ])('does not bother the person when the chart shows another %s', async (_name, change) => {
       const { client, prompts, close } = await clientWith(() => ({ action: 'accept', content: {} }));
       try {
-        const { analysisId } = await analyzed(client);
-        showing('primary', 'another-dataset');
+        const { datasetId, analysisId } = await analyzed(client);
+        showing('primary', datasetId, change);
         const result = await client.callTool({ name: 'romaco_annotate', arguments: { analysisId } });
         expect(result.structuredContent).toMatchObject({ error: { code: 'CHART_CONTEXT_MISMATCH' } });
         expect(prompts).toHaveLength(0);
