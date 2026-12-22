@@ -206,7 +206,8 @@ export class OpenPaperPositionUseCase {
         });
       }
       this.idempotency.markIndeterminate(preparation.idempotencyKey, preparation.fingerprint);
-      throw new ApplicationError('ACTION_DENIED', 'Chart rejected approved paper position.', {
+      const reason = cause instanceof Error ? `: ${cause.message}` : '.';
+      throw new ApplicationError('ACTION_DENIED', `Chart rejected approved paper position${reason}`, {
         retryable: false,
         recovery: {
           action: 'change_input',

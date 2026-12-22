@@ -77,6 +77,9 @@ chart host after scoped one-time approval. These actions are simulation/UI
 state, not broker routing. Host must enforce paper-only behavior and its normal
 write policy.
 
+Paper trading is off by default in Charts. The host turns it on with
+`chart.enablePaperTrading()`; until then the chart rejects the position.
+
 MCP binds caller `idempotencyKey` to exact chart identity and payload. Completed
 same-key/same-payload retry returns stored receipt; changed payload fails closed.
 Store is process-local and memory-only. It prevents duplicate successful calls

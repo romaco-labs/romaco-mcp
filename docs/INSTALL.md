@@ -135,6 +135,7 @@ Four high-impact tools require approval:
 - `romaco_open_paper_position`: caller must provide `idempotencyKey`. Approval
   scope includes exact chart identity, side, quantity, SL, TP, and key. Tool is
   visual paper simulation only; it cannot place real orders.
+  The host must call `chart.enablePaperTrading()` first.
 
 If the client supports MCP form elicitation, the server asks the user directly
 and the token never reaches the model; a declined or unanswered prompt returns
